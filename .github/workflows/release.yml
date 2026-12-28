@@ -41,7 +41,7 @@ jobs:
           git archive --format=zip --output=flow-local-bridge.zip \
             --prefix=flow-local-bridge/ --add-file=README.md HEAD:flow-local-bridge \
             extension/background.js extension/content.js extension/main.js extension/manifest.json \
-            Start.command Start.cmd examples/image.json examples/video.json \
+            Start.command Start.cmd examples/image.json examples/video.json examples/creative-brief.md \
             flow_ext.py flow_mcp.py verify_clips.py menubar/flow.10s.py test_flow.py mcp_tests.py test_extension.cjs
           unzip -q flow-local-bridge.zip -d "$RUNNER_TEMP/package"
 
@@ -52,7 +52,7 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
           cd "$RUNNER_TEMP/package/flow-local-bridge"
-          test -s README.md && test -s Start.cmd && test -x Start.command
+          test -s README.md && test -s examples/creative-brief.md && test -s Start.cmd && test -x Start.command
           sh -n Start.command
           for script in extension/*.js; do node --check "$script"; done
           python3 -m unittest -v

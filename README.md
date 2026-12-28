@@ -1,12 +1,32 @@
 # Google Flow Local Bridge
 
-Generate images and videos from Claude Code, Codex or a terminal using the Google Flow account already signed in to Chrome. A local Python queue sends each job to the extension and saves the result on your computer. You don't need a Google API key.
+**Plan a UGC ad with your AI agent.** Give Claude Code, Codex or another MCP client a creative brief. Compare vertical reference frames, choose an opening and turn the selected image into a motion test. The bridge uses the Google Flow account signed in to Chrome and saves the results on your computer.
 
-**[Download the latest ZIP](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/flow-local-bridge.zip)** · [Connect MCP](#mcp-for-agents) · [Video tutorial · 1:14](https://github.com/ArielleTolome/google-flow-local-bridge/releases/download/v0.4.0/flow-setup.mp4) · [English captions](https://github.com/ArielleTolome/google-flow-local-bridge/releases/download/v0.4.0/flow-setup.en.srt) · [Releases](https://github.com/ArielleTolome/google-flow-local-bridge/releases) · [Report a problem](https://github.com/ArielleTolome/google-flow-local-bridge/issues)
+**[Download the latest ZIP](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/flow-local-bridge.zip)** · [Installation](#installation) · [Connect an agent](#mcp-for-agents) · [Releases](https://github.com/ArielleTolome/google-flow-local-bridge/releases) · [Report a problem](https://github.com/ArielleTolome/google-flow-local-bridge/issues)
 
-[![Download the 74-second setup tutorial. An indigo paper sailboat on a pond illustrates the image-to-video example.](https://raw.githubusercontent.com/ArielleTolome/google-flow-local-bridge/main/assets/quickstart.jpg)](https://github.com/ArielleTolome/google-flow-local-bridge/releases/download/v0.4.0/flow-setup.mp4)
+## For creative strategists
 
-The video uses illustrated menus, English ElevenLabs narration, on-screen captions and a real Flow result. The MP4 downloads to your device. Jump to **0:18** for Chrome, **0:35** for the connection check, **0:42** for Claude Code or Codex, **0:48** for the terminal and **0:54** for video.
+[![One UGC ad, three hooks. Compare the creator, pour and product shots in the creative strategy video.](https://raw.githubusercontent.com/ArielleTolome/google-flow-local-bridge/main/assets/strategist.jpg)](https://github.com/ArielleTolome/google-flow-local-bridge/releases/download/v0.5.0%2Bbuild.5/creative-strategy.mp4)
+
+**[Get the video · 1:41](https://github.com/ArielleTolome/google-flow-local-bridge/releases/download/v0.5.0%2Bbuild.5/creative-strategy.mp4)** · [English captions](https://github.com/ArielleTolome/google-flow-local-bridge/releases/download/v0.5.0%2Bbuild.5/creative-strategy.en.srt) · **[Open the copyable starter brief](https://github.com/ArielleTolome/google-flow-local-bridge/blob/main/flow-local-bridge/examples/creative-brief.md)**
+
+Which first shot would you test for a cold brew ad? The walkthrough shows how to brief your agent, compare a creator selfie with a coffee pour and a bottle shot, then give a creator a timed shot list. The three AI reference frames came from Google Flow through this bridge. The video demonstrates how to plan a motion test. It includes ElevenLabs narration and captions.
+
+| Jump to | What you’ll do |
+|---|---|
+| 0:13 | Define the audience, message and one variable to change. |
+| 0:23 | Check your Flow connection and ask your agent for three vertical stills. |
+| 0:51 | Compare the hooks with the sound off. |
+| 1:06 | Give the selected image job ID to your agent and review the video budget. |
+| 1:17 | Hand off the shot list and plan a test of the first three seconds. |
+
+**Try it with your own product.** Open `examples/creative-brief.md` in the ZIP, swap in your product and audience, and paste the first prompt into a connected agent. It requests three stills with a zero-credit cap and stops before video. Keep the image job IDs so you can reuse the selected frame. Positive video quotes require an explicit per-call limit and a sufficient host limit.
+
+## First-time setup
+
+[Download the installation video · 1:14](https://github.com/ArielleTolome/google-flow-local-bridge/releases/download/v0.4.0/flow-setup.mp4) · [Setup captions](https://github.com/ArielleTolome/google-flow-local-bridge/releases/download/v0.4.0/flow-setup.en.srt)
+
+The setup video covers Chrome at **0:18**, the connection check at **0:35** and the terminal at **0:48**. The local Python queue also works directly from a terminal without an agent or a Google API key.
 
 | Try it in stages | What happens | Credit limit |
 |---|---|---|
