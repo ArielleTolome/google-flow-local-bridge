@@ -1,0 +1,4 @@
+interface:
+  display_name: "Flow Reels"
+  short_description: "Edit vertical ads for TikTok and Instagram Reels"
+  default_prompt: "Use $flow-reels to plan a one-minute vertical ad with fast cuts and timed captions. Show the plan before generating."

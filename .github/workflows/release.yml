@@ -52,7 +52,7 @@ jobs:
             extension/background.js extension/content.js extension/main.js extension/manifest.json \
             Start.command Start.cmd examples/image.json examples/video.json examples/creative-brief.md \
             flow_ext.py flow_mcp.py verify_clips.py menubar/flow.10s.py test_flow.py mcp_tests.py test_extension.cjs | tar -x -C "$RUNNER_TEMP/stage"
-          git archive --prefix=flow-local-bridge/ HEAD .agents/skills/flow-check .agents/skills/flow-images .agents/skills/flow-video | tar -x -C "$RUNNER_TEMP/stage"
+          git archive --prefix=flow-local-bridge/ HEAD .agents/skills/flow-check .agents/skills/flow-images .agents/skills/flow-video .agents/skills/flow-reels .agents/skills/flow-experiments | tar -x -C "$RUNNER_TEMP/stage"
           output="$RUNNER_TEMP/flow-local-bridge.zip"
           (cd "$RUNNER_TEMP/stage" && cp -R flow-local-bridge/.agents flow-local-bridge/.claude && zip -qr "$output" flow-local-bridge)
           mv "$output" flow-local-bridge.zip
@@ -66,10 +66,20 @@ jobs:
           fi
           cd "$RUNNER_TEMP/package/flow-local-bridge"
           test -s README.md && test -s examples/creative-brief.md && test -s Start.cmd && test -x Start.command
-          for skill in flow-check flow-images flow-video; do
+          for skill in flow-check flow-images flow-video flow-reels flow-experiments; do
             test -s ".agents/skills/$skill/SKILL.md"
             diff -r ".agents/skills/$skill" ".claude/skills/$skill"
           done
+          python3 .agents/skills/flow-experiments/scripts/scorecard.py test.csv --formats POV Tabletop Street Screen Story --hooks 5 --paired 2
+          python3 - <<'PYTHON'
+          import csv, collections
+          with open("test.csv", encoding="utf-8-sig") as f:
+              rows = list(csv.DictReader(f))
+          assert collections.Counter(r["Model"] for r in rows) == {"Veo": 25, "Omni": 10}
+          assert all({r["Model"] for r in rows if r["Pair"] == f"{i}-{j}"} == {"Veo", "Omni"}
+                     for i in range(1, 6) for j in (1, 2))
+          assert "K36/L36" in rows[-1]["Cost per qualified lead"]
+          PYTHON
           sh -n Start.command
           for script in extension/*.js; do node --check "$script"; done
           python3 -m unittest -v

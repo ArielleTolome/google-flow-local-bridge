@@ -4,7 +4,7 @@
 
 **[Download the latest ZIP](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/flow-local-bridge.zip)** · [Installation](#installation) · [Ask in plain language](#ask-in-plain-language) · [Optional MCP](#mcp-for-agents) · [Releases](https://github.com/ArielleTolome/google-flow-local-bridge/releases) · [Report a problem](https://github.com/ArielleTolome/google-flow-local-bridge/issues)
 
-**Quick start** — Extract the ZIP, [run Start](#installation), approve the extension in Chrome and open the folder in your AI assistant. Ask **“Is Flow ready?”** The three included skills handle images, video and connection checks.
+**Quick start** — Extract the ZIP, [run Start](#installation), approve the extension in Chrome and open the folder in your AI assistant. Ask **“Is Flow ready?”** The five included skills cover connection checks, images, video, vertical edits and creative tests.
 
 ## For creative strategists
 
@@ -71,6 +71,8 @@ Open the **whole extracted folder** as the project in Codex, Claude Code or a co
 | “Is Flow ready? Don’t generate anything.” | `flow-check` |
 | “Show me three vertical references for an iced coffee ad. Try a selfie, a pour and a bottle reveal. Spend zero credits.” | `flow-images` |
 | “Plan a three-second vertical clip from B. Keep the camera still and wait for my approval.” | `flow-video` |
+| “Plan a one-minute vertical ad with a tabletop demo, timed captions and three opening lines.” | `flow-reels` |
+| “Compare Veo and Omni using matched hooks. Build a scorecard and show me the credit estimate before generating.” | `flow-experiments` |
 | “Find my last Flow clip using its job ID. Don’t generate another one.” | `flow-check` |
 
 The agent can choose a skill automatically. To select one yourself, use `$flow-images` in Codex or `/flow-images` in Claude Code. The same names work for check and video. Results go to `shots/mcp/` on the Chrome computer. Keep the job ID for each reference you want to animate.
@@ -78,6 +80,13 @@ The agent can choose a skill automatically. To select one yourself, use `$flow-i
 The ZIP includes project skills under `.agents/skills` and `.claude/skills`. These folders may be hidden. **Keep them when moving the project.** The launcher leaves unrelated projects and global agent settings alone. Skills prefer an existing Google Flow MCP connection. With local command access they can also run the same tools directly. [MCP setup](#mcp-for-agents) is optional for those agents.
 
 **Credits** default to zero for both skills and MCP. If Flow quotes more, the job stops. Ask for a plan first, then check the [credit settings](#ask-the-agent-to-test-it) before authorizing paid work. The limit applies separately to each job.
+
+### Test a Reel from brief to scorecard
+
+1. Ask **“Plan two 60-second coffee ads. Open one with the first pour and one with a price question. Keep the rest of the script fixed.”** Review the storyboard and timing. The bridge generates short clips. Your agent needs a local editor such as FFmpeg and an approved voice track to assemble a narrated minute.
+2. Ask **“Pair both hooks across Veo 3.1 Lite lower priority and Omni 1.2 Flash. Count shared shots once per model and show me the total and the most expensive job.”** Verify Flow’s current quote. State both limits when approving a batch. The agent tracks the batch total separately from the bridge’s per-job cap.
+3. Ask **“Render the approved shots. Use the same voice and cut points within each pair. Check playback and save the MP4s, scripts, captions and a blank scorecard.”** The scorecard works offline. Keep TikTok and Instagram in separate files.
+4. After a campaign, give the agent the counts and ask **“Compare matched pairs on cost per qualified lead. Explain where viewers drop off and flag weak evidence.”** A rendering test measures delivery time, quality and credits. Audience performance requires campaign data.
 
 <details>
 <summary>System requirements, permissions and troubleshooting</summary>

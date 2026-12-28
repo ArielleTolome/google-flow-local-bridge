@@ -1,0 +1,4 @@
+interface:
+  display_name: "Flow Creative Experiments"
+  short_description: "Compare Flow models, formats and hooks with matched edits"
+  default_prompt: "Use $flow-experiments to design a matched Veo and Omni comparison, estimate the cost and wait for approval."

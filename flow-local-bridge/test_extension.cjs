@@ -44,3 +44,19 @@ test('ignore downloads from other sites and other media types', () => {
   assert.ok(!matchesDownload(item, 'flow.google.com', 'image'));
   assert.ok(!matchesDownload({...item, url: 'https://example.org/file'}, 'flow.google.com', 'video'));
 });
+
+test('a refreshed grid opens only the original thumbnail, even when its position changes', async () => {
+  const source = fs.readFileSync(__dirname + '/extension/content.js', 'utf8');
+  const fn = source.slice(source.indexOf('async function openTile('), source.indexOf('async function closeTile('));
+  const old = {key: 'wanted', scrollIntoView() { this.stale = true; }};
+  const replacement = {key: 'wanted'};
+  const clicks = [];
+  const openTile = vm.runInNewContext('(' + fn + ')', {
+    sleep: async () => {}, tileKey: tile => tile.key,
+    thumbnail: tile => tile.stale ? null : tile,
+    finishedTiles: () => [{key: 'different'}, replacement],
+    click: el => clicks.push(el), waitFor: async get => get(), historyText: () => 'correct prompt'
+  });
+  assert.equal(await openTile(old), 'correct prompt');
+  assert.deepEqual(clicks, [replacement]);
+});

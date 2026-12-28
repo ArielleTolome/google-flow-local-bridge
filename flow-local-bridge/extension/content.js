@@ -375,9 +375,15 @@
   const finishedTiles = (kind = 'video') => all('group', undefined, {vis: false})
     .filter(g => thumbnail(g, kind));
   async function openTile(g) {
+    const key = tileKey(g);
     g.scrollIntoView({block: 'center'});
     await sleep(400);
-    click(thumbnail(g));
+    // Scrolling can replace the entire grid, including this result.
+    const target = await waitFor(() => {
+      const tile = g.isConnected && tileKey(g) === key ? g : finishedTiles('all').find(t => tileKey(t) === key);
+      return tile && thumbnail(tile);
+    }, 2000, 'the same media thumbnail after scrolling');
+    click(target);
     await sleep(1500);
     return (await waitFor(() => historyText(), 6000, 'the History panel')).replace(/\s+/g, ' ').trim();
   }
