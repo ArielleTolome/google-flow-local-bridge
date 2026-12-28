@@ -91,9 +91,12 @@ def flow_image(prompt: Prompt, aspect: str = "16:9", max_credits: Credits = 0) -
 @server.tool()
 def flow_video(prompt: Prompt, seconds: Annotated[StrictInt, Field(ge=3, le=15)],
                first_frame_job_id: JobId | None = None, aspect: str = "16:9",
-               resolution: Literal["360p", "720p", "1080p"] = "720p", max_credits: Credits = 0) -> dict[str, str]:
-    """Queue one MP4 from text or a completed MCP image job. Require approval for positive credits."""
-    settings = dict(seconds=seconds, aspect=aspect, resolution=resolution)
+               resolution: Literal["360p", "720p", "1080p"] | None = None, max_credits: Credits = 0,
+               model: Literal["omni-1.2-flash", "veo-3.1-lite-low"] = "omni-1.2-flash") -> dict[str, str]:
+    """Queue one MP4. Omit resolution for lower-priority Veo 3.1 Lite (4/6/8 s). Approve positive credits."""
+    # Older queues reject auto resolution instead of silently submitting an Omni job.
+    default = "auto" if model == "veo-3.1-lite-low" else "720p"
+    settings = dict(seconds=seconds, aspect=aspect, resolution=resolution or default, model=model)
     if first_frame_job_id is not None:
         job = flow_job(first_frame_job_id)
         frame = Path(job["out"])

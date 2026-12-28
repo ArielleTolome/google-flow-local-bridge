@@ -512,7 +512,18 @@ def make_job(spec, project):
         raise ValueError("invalid aspect ratio")
     settings.update(max_credits=credits, aspect=aspect)
     if kind == "video":
-        seconds, res = spec.get("seconds"), spec.get("resolution", "720p")
+        model = spec.get("model", "omni-1.2-flash")
+        seconds = spec.get("seconds")
+        if model == "veo-3.1-lite-low":
+            if type(seconds) is not int or seconds not in (4, 6, 8) or spec.get("resolution", "auto") != "auto":
+                raise ValueError("Veo 3.1 Lite needs 4, 6 or 8 seconds and automatic resolution")
+            if aspect not in ("9:16", "16:9"):
+                raise ValueError("Veo requires portrait or landscape")
+            settings.update(model=model, seconds=seconds, resolution="auto")
+            return job
+        if model != "omni-1.2-flash":
+            raise ValueError("unsupported video model")
+        res = spec.get("resolution", "720p")
         if type(seconds) is not int or not 3 <= seconds <= 15 or res not in ("360p", "720p", "1080p"):
             raise ValueError("expected 3–15 whole seconds and 360p, 720p or 1080p resolution")
         settings.update(seconds=seconds, resolution=res)

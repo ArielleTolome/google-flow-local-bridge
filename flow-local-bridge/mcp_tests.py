@@ -62,6 +62,17 @@ class AgentTest(QueueFixture):
                 self.assertEqual(status.structured_content["status"], "running")
         asyncio.run(run())
 
+    def test_veo(self):
+        spec = dict(prompt="portrait", seconds=8, aspect="9:16", model="veo-3.1-lite-low")
+        for bad in ({"seconds": 5}, {"resolution": "720p"}, {"aspect": "1:1"}, {"model": "veo"}):
+            with self.assertRaises((ValueError, bridge.ToolError)):
+                bridge.run_tool("flow_video", json.dumps({**spec, **bad}))
+        self.assertFalse(flow.ORDER)
+        bridge.run_tool("flow_video", json.dumps(spec))
+        job = flow.api("GET", "/ext/poll?tab=1")["job"]
+        for key, value in {**spec, "max_credits": 0, "resolution": "auto"}.items():
+            self.assertEqual(job[key], value)
+
     def test_image_to_video(self):
         image = bridge.flow_image("paper boat")
         jid = image["job_id"]

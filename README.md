@@ -127,6 +127,10 @@ Wait for `"status": "ok"`, then open **shots/boat.png**. An existing file return
 
 ## Optional video
 
+**For a talking head with Veo 3.1**, ask your agent to “Use Veo 3.1 Lite at lower priority. Animate reference A for eight seconds in portrait. Have the speaker say ‘Here’s the first thing I check before a road trip.’ Use zero credits.” The agent should pass `model` as `veo-3.1-lite-low`, use the completed image job ID and omit `resolution`. This selects **Veo 3.1 - Lite [Lower Priority]** exactly. The job stops if that option is missing or the quote exceeds your cap. Availability, wait times and quotes depend on your account.
+
+For a 30-second review cut, write four short lines. Generate four eight-second clips with the same still, voice direction and setting. Check the speech and trim the pauses when joining them. The bridge returns individual MP4s. Your agent needs local editing tools to join them. After updating, restart the queue, reload the extension and refresh the Flow tab before choosing Veo.
+
 Review `examples/video.json` and open `shots/boat.png` first. Flow receives the prompt and the image. Only upload images you have the rights to use.
 
 **Run this only if you accept a quote of up to 9 credits for one clip.** The example requests Omni 1.2 Flash, 16:9, 720p and three seconds. Your account must offer those settings. Keep the `max_credits` field in the file. Omitting it raises the video default to 20.
@@ -225,7 +229,7 @@ Then try one image if ready.
 |---|---|
 | `flow_status` | Readiness, next setup step, host credit cap and queue counts. No job submitted. |
 | `flow_image` | `prompt`, optional `aspect` (16:9) and `max_credits` (0). Saves PNG. |
-| `flow_video` | `prompt`, `seconds` (3–15), optional `first_frame_job_id`, `aspect` (16:9), `resolution` (720p) and `max_credits` (0). Saves MP4. |
+| `flow_video` | `prompt`, `seconds` (3–15), optional `first_frame_job_id`, `aspect` (16:9), `model`, `resolution` and `max_credits` (0). Saves MP4. |
 | `flow_job` | Pass the returned `job_id` to get status, detail and the path on the Chrome host. |
 | `flow_collect` | Pass `kind` (image or video) and the original unique `prompt` to recover existing media. No Generate click. |
 
@@ -294,8 +298,9 @@ Repeat only the GET lookup until the job finishes. For a video, set `kind` to `v
 | `aspect` | Defaults to `16:9` | Defaults to `9:16` |
 | `max_credits` | Defaults to `0` | Defaults to `20` |
 | `first_frame` | Omit | Optional local image path |
-| `seconds` | Omit | Required integer from 3 to 15 |
-| `resolution` | Uses Flow's image settings | Defaults to `720p`. Options depend on the model |
+| `model` | Uses the current image model | `omni-1.2-flash` (default) or `veo-3.1-lite-low` |
+| `seconds` | Omit | Omni accepts 3–15 whole seconds. Veo accepts 4, 6 or 8 |
+| `resolution` | Uses Flow's image settings | Omni defaults to `720p`. Omit for Veo, which sets resolution automatically |
 
 ## How jobs behave
 

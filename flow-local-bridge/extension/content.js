@@ -170,12 +170,27 @@
     const direct = one('button', 'Remove command');
     if (!direct) await selectRadio('Video');
     const model = await waitFor(() => one('button', 'Select model family'), 5000, 'the model menu');
-    if (text(model) !== 'Omni 1.2 Flash') {
+    const veo = spec.model === 'veo-3.1-lite-low';
+    if (spec.model && !veo && spec.model !== 'omni-1.2-flash') throw Error('Unsupported video model.');
+    const family = veo ? 'Veo 3.1 - Lite [Lower Priority]' : 'Omni 1.2 Flash';
+    if (text(model) !== family) {
       click(model);
-      click(await waitFor(() => one('menuitem', 'Omni 1.2 Flash'), 5000, 'Omni 1.2 Flash in the model menu'));
+      click(await waitFor(() => one('menuitem', family), 5000, family + ' in the model menu'));
     }
     if (!direct) await selectRadio(spec.frame_name ? 'Frames' : 'Ingredients');
     await selectRadio(spec.aspect);
+    if (veo) {
+      const duration = spec.seconds + 's';
+      await selectRadio(duration);
+      await selectRadio('x1');
+      const credits = await checkQuote(spec);
+      const selected = one('button', 'Select model family');
+      if (!selected || text(selected) !== family || ![duration, spec.aspect].every(n => {
+        const radio = one('radio', n);
+        return radio && checked(radio);
+      })) throw Error('Veo model, aspect or duration changed.');
+      return credits;
+    }
     const res = await waitFor(() => one('radio', new RegExp('^' + spec.resolution + '(?: |$)')), 5000, spec.resolution);
     if (!checked(res)) click(res);
     await selectRadio('x1');
