@@ -13,13 +13,13 @@ Use this brief to decide which opening to film. The example is a fictional cold 
 
 ## 1. Make the reference board
 
-Connect [Flow Local Bridge MCP](https://github.com/ArielleTolome/google-flow-local-bridge#mcp-for-agents). Open one Flow project in Chrome and choose **All media**. Copy this prompt into your connected agent.
+Open the [bridge project with its skills](https://github.com/ArielleTolome/google-flow-local-bridge#ask-in-plain-language) or connect MCP. Open one Flow project in Chrome and choose **All media**. Copy this prompt into your connected agent.
 
 ```text
 I'm planning a vertical cold brew ad for busy commuters.
 The message is “Make an iced latte before heading out.”
 
-Call flow_status. If the bridge isn't ready, tell me why and stop.
+Check whether Flow is ready. If the bridge isn't ready, tell me why and stop.
 Make three 9:16 reference stills in the same sunny kitchen. Use pale
 oak, warm morning light, blue accents and a candid phone-camera look.
 No text overlays. Give each reference its own distinct prompt.
@@ -31,9 +31,8 @@ glass. Show the ribbons of coffee before the drink blends.
 C — Bottle. A hand holds an amber concentrate bottle with a blue cap
 and a cream label with a blue sunburst. The latte is behind it.
 
-Call flow_image once per angle, one at a time. Set aspect to "9:16"
-and max_credits to 0. Save each job_id, then poll flow_job every
-10 seconds until it finishes. Stop on errors or uncertain results.
+Make one image per angle, one at a time. Use 9:16 and zero credits.
+Save each job ID and check for the result every 10 seconds. Stop on errors or uncertain results.
 Never resubmit automatically or raise the cap.
 
 Show me the three stills side by side if you can access the files.
@@ -53,14 +52,14 @@ Paste this second prompt only after choosing a still. Replace B with your choice
 
 ```text
 Prepare one 3-second, 9:16, 720p video using B's completed image
-job ID as first_frame_job_id. Keep the camera fixed. The stream
+job ID as the start frame. Keep the camera fixed. The stream
 continues as the coffee curls around the ice. No text or music.
 
-Show me the proposed flow_video inputs and the host's credit limit.
+Show me the motion prompt and credit limit first.
 Wait for my explicit approval of a per-job cap before submitting.
 If the approved cap exceeds the host limit, stop. Never change
-host settings. After approval, call flow_video once, save its job ID
-and poll flow_job. Report the output path. Do not retry on failure.
+host settings. After approval, submit once, save the job ID and
+check the result. Report the output path. Do not retry on failure.
 ```
 
 The host and the call both default to **0 quoted credits**. A positive quote requires a sufficient cap on both. Review any upload rights notice yourself. If a job stalls, inspect Chrome for a download prompt and check Flow History before another submission.

@@ -2,7 +2,9 @@
 
 **Plan a UGC ad with your AI agent.** Give Claude Code, Codex or another MCP client a creative brief. Compare vertical reference frames, choose an opening and turn the selected image into a motion test. The bridge uses the Google Flow account signed in to Chrome and saves the results on your computer.
 
-**[Download the latest ZIP](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/flow-local-bridge.zip)** · [Installation](#installation) · [Connect an agent](#mcp-for-agents) · [Releases](https://github.com/ArielleTolome/google-flow-local-bridge/releases) · [Report a problem](https://github.com/ArielleTolome/google-flow-local-bridge/issues)
+**[Download the latest ZIP](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/flow-local-bridge.zip)** · [Installation](#installation) · [Ask in plain language](#ask-in-plain-language) · [Optional MCP](#mcp-for-agents) · [Releases](https://github.com/ArielleTolome/google-flow-local-bridge/releases) · [Report a problem](https://github.com/ArielleTolome/google-flow-local-bridge/issues)
+
+**Quick start** — Extract the ZIP, [run Start](#installation), approve the extension in Chrome and open the folder in your AI assistant. Ask **“Is Flow ready?”** The three included skills handle images, video and connection checks.
 
 ## For creative strategists
 
@@ -26,7 +28,7 @@ Which first shot would you test for a cold brew ad? The walkthrough shows how to
 
 [Download the installation video · 1:14](https://github.com/ArielleTolome/google-flow-local-bridge/releases/download/v0.4.0/flow-setup.mp4) · [Setup captions](https://github.com/ArielleTolome/google-flow-local-bridge/releases/download/v0.4.0/flow-setup.en.srt)
 
-The setup video covers Chrome at **0:18**, the connection check at **0:35** and the terminal at **0:48**. The local Python queue also works directly from a terminal without an agent or a Google API key.
+This earlier video covers Chrome at **0:18** and the connection check at **0:35**. The new launcher handles the dependency steps shown in the video.
 
 | Try it in stages | What happens | Credit limit |
 |---|---|---|
@@ -36,11 +38,66 @@ The setup video covers Chrome at **0:18**, the connection check at **0:35** and 
 
 ## Installation
 
-### 1. Check your account and tools
+**[Download the ZIP](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/flow-local-bridge.zip)** and extract it to a permanent, writable folder on your computer. Choose **Extract All** on Windows. Open the folder containing **Start** and **extension**.
 
-Open [Google Flow](https://flow.google.com/) in [Chrome](https://www.google.com/chrome/) on a desktop computer. Check the account in **Flow itself**, especially if you have several Google accounts in Chrome. For Google AI Ultra, use the profile with that subscription. You should be able to open a project and see English controls.
+### Run one launcher
 
-You'll need [Python 3.9 or newer](https://www.python.org/downloads/) and [FFmpeg](https://ffmpeg.org/download.html). The core CLI uses Python's standard library. Skip anything you already have.
+| Computer | What to do |
+|---|---|
+| Mac | Double-click **Start.command**. If your system blocks the launcher, review the script and use `sh Start.command` in the extracted folder if permitted. |
+| Windows | Double-click **Start.cmd**. If file extensions are hidden, choose the Windows Command Script. |
+| Linux | Open a terminal in the extracted folder and run `sh Start.command`. |
+
+The first run downloads and checks the installer, prepares the runtime and media tools in `.flow`, and starts the local queue. Allow a few minutes and keep the window open until you see the result. You can close it afterward. No administrator access, separate package installs or Google API keys are needed for the skills. Running Start again checks the connection without creating a job.
+
+**Already connected?** When you see **Ready**, go straight to [the skills](#ask-in-plain-language). **No Flow tab connected** means the local tools are running and the browser needs attention.
+
+### Approve the Chrome extension once
+
+Chrome requires you to approve the unpacked extension in the profile you want to use. The installer leaves your browser permissions untouched.
+
+1. Open [Chrome](https://www.google.com/chrome/) in the profile with your Flow access. Type `chrome://extensions` into the address bar.
+2. Turn on **Developer mode**. Click **Load unpacked** and select the **extension** subfolder containing `manifest.json`. Review the permissions and check that **Flow Local Bridge** is enabled.
+3. Open or refresh [Google Flow](https://flow.google.com/). Check the account inside Flow, finish any welcome screens, open one project and select **All media**. Leave the prompt empty and the tab visible. Use English controls.
+
+If Chrome asks about multiple downloads, review the request for **flow.google.com**. Flow may also ask you to confirm image rights before an upload.
+
+### Ask in plain language
+
+Open the **whole extracted folder** as the project in Codex, Claude Code or a compatible agent. Start a new session there so it discovers the skills. Allow local tools when prompted. A chat that cannot use local commands or MCP cannot run the bridge.
+
+| Try saying | Skill |
+|---|---|
+| “Is Flow ready? Don’t generate anything.” | `flow-check` |
+| “Show me three vertical references for an iced coffee ad. Try a selfie, a pour and a bottle reveal. Spend zero credits.” | `flow-images` |
+| “Plan a three-second vertical clip from B. Keep the camera still and wait for my approval.” | `flow-video` |
+| “Find my last Flow clip using its job ID. Don’t generate another one.” | `flow-check` |
+
+The agent can choose a skill automatically. To select one yourself, use `$flow-images` in Codex or `/flow-images` in Claude Code. The same names work for check and video. Results go to `shots/mcp/` on the Chrome computer. Keep the job ID for each reference you want to animate.
+
+The ZIP includes project skills under `.agents/skills` and `.claude/skills`. These folders may be hidden. **Keep them when moving the project.** The launcher leaves unrelated projects and global agent settings alone. Skills prefer an existing Google Flow MCP connection. With local command access they can also run the same tools directly. [MCP setup](#mcp-for-agents) is optional for those agents.
+
+**Credits** default to zero for both skills and MCP. If Flow quotes more, the job stops. Ask for a plan first, then check the [credit settings](#ask-the-agent-to-test-it) before authorizing paid work. The limit applies separately to each job.
+
+<details>
+<summary>System requirements, permissions and troubleshooting</summary>
+
+- Use a desktop Mac (Intel or Apple silicon), Windows on x64 or ARM64, or a recent glibc Linux desktop on x64 or ARM64. The launcher needs internet access to GitHub and PyPI on first run. Mac and Linux use tar, curl or wget, and shasum or sha256sum. Windows uses PowerShell. Start checks the SHA-256 digest of the pinned [uv](https://docs.astral.sh/uv/) download before running it.
+- If setup fails, check the network, available disk space and write access to the extracted folder. Run Start again. If verification fails, stop and download a fresh release. Keep system security protections enabled.
+- If your agent cannot find the skills, check that you opened the parent of **extension** from the release ZIP, including hidden folders. Restart the agent session. A source checkout has Codex skills at the repository root and launchers inside `flow-local-bridge`.
+- Chrome grants broad debugger and download access. The bridge attaches to the requesting Flow tab, checks the job, prompt and focused button, clicks Generate and detaches. You may see a debugging banner. Keep DevTools closed on the tab. The extension can observe downloads, runs on Flow and Flow Music and talks to `127.0.0.1:18961`. Keep that port local and use a trusted computer.
+
+</details>
+
+## First image
+
+Ask your agent to “Make a single wide image of an indigo paper sailboat with a gold pennant on a turquoise pond. Use zero credits and show me the result.” The image uses the model currently selected in Flow. A positive or unreadable quote stops submission.
+
+For a repeatable file-based example, use the manual commands below. The bundled image and video job files share the path `shots/boat.png`. Skill results have different names, so ask your agent to animate those by job ID.
+
+### Manual installation
+
+For the original standalone CLI, you'll need [Python 3.9 or newer](https://www.python.org/downloads/) and [FFmpeg](https://ffmpeg.org/download.html). The core CLI uses Python's standard library. Skip anything you already have.
 
 | System | Install missing tools | Confirm the commands work |
 |---|---|---|
@@ -50,77 +107,7 @@ You'll need [Python 3.9 or newer](https://www.python.org/downloads/) and [FFmpeg
 
 Reopen your terminal after installing. If Windows recognizes `python` but lacks `py`, use `python` in place of `py -3` throughout this guide.
 
-### 2. Extract the download
-
-[Download the latest ZIP](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/flow-local-bridge.zip) and extract it somewhere permanent and writable. Choose **Extract All** on Windows or double-click the ZIP on macOS. Keep the folder in place while the extension is installed.
-
-Open the folder containing these files. If you cloned the repository, first run `cd flow-local-bridge`.
-
-```text
-flow-local-bridge/
-├── extension/          ← select this folder in Chrome
-│   └── manifest.json
-├── examples/
-│   ├── image.json
-│   └── video.json
-├── flow_ext.py         ← run commands from this folder
-├── Start.command       ← macOS
-└── Start.cmd           ← Windows
-```
-
-### 3. Load the extension in Chrome
-
-1. In the same Chrome profile, type `chrome://extensions` in the address bar.
-2. Turn on **Developer mode** and click **Load unpacked**.
-3. Select the **extension** folder containing `manifest.json`. Choosing the outer folder causes a missing manifest error.
-4. Review Chrome's permissions. Check that **Flow Local Bridge** is enabled.
-
-**Permission scope.** Chrome grants broad debugger and download access. The bridge uses the debugger to click Generate on the requesting Flow tab after checking the job, prompt and focused button. It then detaches. You may see a debugging banner. The extension can observe browser downloads, runs on Flow and Flow Music, and communicates with `127.0.0.1:18961`. Keep DevTools closed on the Flow tab. Use a trusted computer and keep that port local. The queue trusts local processes and extensions.
-
-### 4. Prepare one project
-
-Open [Flow](https://flow.google.com/), create or open **one project** and select **All media** in its sidebar. A new project may start in Chats. Complete any welcome screens, refresh the tab and leave the prompt empty. Keep the tab visible and avoid editing the prompt during a job.
-
-### 5. Check the connection
-
-Double-click **Start.command** on Mac or **Start.cmd** on Windows. You can close the launcher after reading the result. The local queue starts in the background. You can skip the optional `setup` command when using an existing Chrome profile.
-
-If the launcher is blocked or you're on Linux, run the command below. Review downloaded code before running it. Leave operating system security protections enabled.
-
-<details>
-<summary>How to open a terminal in the right folder</summary>
-
-- **Mac** — In Finder, right-click the folder containing `flow_ext.py` and choose **Services → New Terminal at Folder**. Or type `cd ` in Terminal, drag the folder into the window and press Return.
-- **Windows** — Open the folder in File Explorer, type `cmd` in its address bar and press Enter.
-- **Linux** — Right-click inside the folder and choose **Open in Terminal**, or use `cd` to enter it.
-
-</details>
-
-**Mac / Linux**
-
-```sh
-python3 flow_ext.py check
-```
-
-**Windows**
-
-```bat
-py -3 flow_ext.py check
-```
-
-Look for **Ready. One Flow project is connected.** If you see another message, follow its instructions and check again. This verifies local tools and the connection. Flow checks model access and the credit quote during generation.
-
-## First image
-
-Choose **one** of the following methods. Both run the same included example, `examples/image.json`. It requests a single 16:9 image using the image model selected in Flow. A positive or unreadable quote stops submission.
-
-### Claude Code, Codex or another local assistant
-
-For direct tool calls, follow [MCP for agents](#mcp-for-agents). For the CLI, open the folder containing `flow_ext.py` in an assistant with permission to run local commands. Paste this request.
-
-> Run the bridge's check command. If one project is ready, run the image command with --jobs examples/image.json. Keep max_credits at 0. Show me the result and shots/boat.png. If anything fails or the result is uncertain, stop and tell me what happened. Do not retry or run the video.
-
-The assistant needs local shell access. A chat window without that access can help write a job file for you to run. Keep your Google password and session cookies in Chrome.
+Run the following commands from the folder containing `flow_ext.py`. In a source checkout, run `cd flow-local-bridge` first. Use `python3 flow_ext.py check` or `py -3 flow_ext.py check` to verify the connection.
 
 ### Terminal
 
@@ -188,6 +175,10 @@ Claude Code / Codex / desktop client
 
 ### Connect a local agent
 
+If your client already uses the bundled skills with shell access, you can skip this section. For a stdio MCP client, the launcher itself can start the server. On Mac or Linux set the command to `/bin/sh` and pass the full path to `Start.command` followed by `mcp` as two arguments. On Windows use `cmd.exe` with `/d`, `/c`, the full path to `Start.cmd` and `mcp`. Run Start once before connecting a client with a short startup timeout.
+
+The following alternate setup uses a separately installed uv executable.
+
 1. Complete [Installation](#installation) through **Ready**. Keep Chrome open on **All media**.
 2. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) on that computer. Only the MCP adapter needs it for the commands below. It reads the Python and SDK requirements from `flow_mcp.py`. The first run needs an internet connection.
 3. Open a terminal in the folder containing `flow_mcp.py`. Run **one** command for the client you use.
@@ -240,7 +231,7 @@ Then try one image if ready.
 
 Submission and recovery return `job_id` and `out` immediately. The output file is ready only at `ok`. Keep polling through `queued`, `running` and `submitted`. For `failed`, `needs_review` or a lost connection, check [Recovery](#recovery) before another submission. Reconnect and poll the same ID. If Chrome asks for multiple downloads, review that permission on the Chrome computer.
 
-**Credits and files.** Both the host and each tool call default to **0 quoted credits**. To permit a paid clip, set `FLOW_MCP_MAX_CREDITS` on the MCP process to a limit you accept, restart it and explicitly approve a call with `max_credits` at or below that limit. For example, a host limit of 9 still leaves each call at 0 unless the caller supplies a positive value. This is a per-job cap, so repeated requests can add up. Keep tool approval enabled. The host setting applies only to MCP. The CLI and local HTTP queue have separate limits.
+**Credits and files.** Both the host and each tool call default to **0 quoted credits**. To permit a paid clip, set `FLOW_MCP_MAX_CREDITS` on the MCP process to a limit you accept, restart it and explicitly approve a call with `max_credits` at or below that limit. For example, a host limit of 9 still leaves each call at 0 unless the caller supplies a positive value. This is a per-job cap, so repeated requests can add up. Keep tool approval enabled. The same limit applies to direct skill calls through Start. For that route set it in the environment that launches your agent. The CLI and local HTTP queue have separate limits.
 
 For image-to-video, supply the completed image's job ID as `first_frame_job_id`. To use an existing Flow image, first recover it with `flow_collect`. Omit the ID for text-to-video. MCP generates filenames under `shots/mcp/` and accepts no arbitrary upload path. Agents connected to the same bridge share the active project and can request existing results by prompt. Only connect trusted agents.
 
@@ -344,7 +335,7 @@ The optional `setup` command opens a separate Chrome profile in `~/.flow-chrome`
 
 Keep the installation folder private. Queue state includes local paths and prompts in `queue_state.json`. The latest project is saved in `last_urls.json`. Logs are in `~/Library/Logs/flow-ext/queue.log` on macOS or `~/.flow-chrome/queue.log` elsewhere. Do not distribute these files.
 
-To update, finish jobs, stop the queue, update files in place, reload the extension at `chrome://extensions`, refresh the project and run `check`. To uninstall, remove the extension, stop the queue process and remove the optional login agent if installed. On macOS the optional agent is `~/Library/LaunchAgents/com.flow-local-bridge.queue.plist`. Unload it with `launchctl unload -w ~/Library/LaunchAgents/com.flow-local-bridge.queue.plist` before removing it. Keep any profile and output files you still need.
+To update, finish jobs, stop the queue, update files in place including both hidden skill folders, reload the extension at `chrome://extensions`, refresh the project and run `check`. To uninstall, remove the extension, stop the queue process and remove the optional login agent if installed. On macOS the optional agent is `~/Library/LaunchAgents/com.flow-local-bridge.queue.plist`. Unload it with `launchctl unload -w ~/Library/LaunchAgents/com.flow-local-bridge.queue.plist` before removing it. Keep any profile and output files you still need. The launcher’s runtime and downloads live in `.flow`. Remove that folder with the bridge when uninstalling.
 
 ## Tests and releases
 
@@ -357,4 +348,4 @@ node --test test_extension.cjs
 
 For the optional MCP tests run `uv run --no-project --python 3.12 --with-requirements flow_mcp.py python -m unittest -v mcp_tests`. Node is only needed for the worker tests. The tests use a temporary queue and simulated Chrome APIs. They do not contact Google or consume Flow credits.
 
-Each push to `main` checks the launcher on Windows, packages a clean ZIP, runs the tests against its extracted contents and publishes a GitHub Release if they pass. The first release for each Chrome manifest version uses a tag such as `v0.3.0`. Further pushes with the same manifest version get a unique build suffix, such as `v0.3.0+build.2`. Release notes list the commits in each update. Unpacked extensions require a manual update using the steps above.
+Each push to `main` checks the launcher on Windows, macOS and Linux, packages a clean ZIP, runs the tests against its extracted contents and publishes a GitHub Release if they pass. The first release for each Chrome manifest version uses a tag such as `v0.3.0`. Further pushes with the same manifest version get a unique build suffix, such as `v0.3.0+build.2`. Release notes list the commits in each update. Unpacked extensions require a manual update using the steps above.

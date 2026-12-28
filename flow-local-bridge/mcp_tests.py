@@ -1,5 +1,8 @@
 """Optional MCP integration tests using the offline queue fixture."""
 import asyncio
+import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -17,6 +20,22 @@ class AgentTest(QueueFixture):
         settings = patch.multiple(bridge, OUTPUT=self.root.resolve() / "output", LIMIT=0)
         settings.start()
         self.addCleanup(settings.stop)
+
+    def test_skill_commands(self):
+        self.assertTrue(bridge.run_tool("flow_status", "")["ready"])
+        request = json.dumps({"prompt": "O'Brien’s café", "aspect": "9:16"})
+        result = bridge.run_tool("flow_image", request)
+        job = bridge.run_tool("flow_job", json.dumps({"job_id": result["job_id"]}))
+        self.assertEqual(job["status"], "queued")
+        self.assertEqual(flow.JOBS[job["id"]]["spec"]["prompt"], "O'Brien’s café")
+        with self.assertRaises(ValueError):
+            bridge.run_tool("flow_image", "[]")
+        refused = subprocess.run([sys.executable, bridge.__file__, "flow_video"],
+                                 input='{"prompt":"test","seconds":3,"max_credits":1}',
+                                 env={**os.environ, "FLOW_MCP_MAX_CREDITS": "0"}, text=True, capture_output=True)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("host limit", refused.stderr)
+        self.assertNotIn("Traceback", refused.stderr)
 
     def test_protocol(self):
         async def run():

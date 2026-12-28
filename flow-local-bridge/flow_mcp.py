@@ -1,12 +1,14 @@
 # /// script
 # requires-python = ">=3.11,<3.15"
-# dependencies = ["mcp==2.4.1"]
+# dependencies = ["mcp==2.4.1", "imageio-ffmpeg==0.8.2"]
 # ///
 """Run with uv run --script flow_mcp.py. The Chrome queue stays on loopback."""
+import asyncio
 import json
 import os
 import re
 import shutil
+import sys
 import uuid
 from pathlib import Path
 from typing import Annotated, Literal
@@ -107,5 +109,27 @@ def flow_collect(kind: Literal["image", "video"], prompt: Prompt) -> dict[str, s
     return submit(kind, prompt, recover=True)
 
 
+def run_tool(name, payload):
+    """Use the MCP tools and their validation even in shell-only agents."""
+    args = json.loads(payload) if payload else {}
+    if not isinstance(args, dict):
+        raise ValueError("Expected one JSON object")
+    result = asyncio.run(server.call_tool(name, args))
+    if result.is_error:
+        raise ValueError(result.content[0].text)
+    return result.structured_content
+
+
 if __name__ == "__main__":
-    server.run(transport="stdio")
+    if len(sys.argv) == 1 or sys.argv[1:] == ["mcp"]:
+        server.run(transport="stdio")
+    elif sys.argv[1:] == ["check"]:
+        sys.exit(flow.main())
+    elif len(sys.argv) == 2 and sys.argv[1] in ("flow_status", "flow_image", "flow_video", "flow_job", "flow_collect"):
+        try:
+            payload = "" if sys.argv[1] == "flow_status" else sys.stdin.buffer.read().decode("utf-8-sig")
+            print(json.dumps(run_tool(sys.argv[1], payload)))
+        except (ToolError, ValueError) as error:
+            sys.exit(str(error))
+    else:
+        sys.exit("Use check, mcp, flow_status, flow_image, flow_video, flow_job or flow_collect.")

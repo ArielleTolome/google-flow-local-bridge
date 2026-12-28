@@ -11,3 +11,5 @@ shots/
 flow-local-bridge/*.json
 
 /tutorial-work/
+
+.flow/

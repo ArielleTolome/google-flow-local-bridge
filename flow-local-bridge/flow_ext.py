@@ -254,6 +254,12 @@ def wake_tabs(site):
 FFMPEG = (shutil.which("ffmpeg")
           or ("/opt/homebrew/bin/ffmpeg" if Path("/opt/homebrew/bin/ffmpeg").is_file()
               else "/usr/local/bin/ffmpeg" if Path("/usr/local/bin/ffmpeg").is_file() else "ffmpeg"))
+if FFMPEG == "ffmpeg":
+    try:
+        from imageio_ffmpeg import get_ffmpeg_exe
+        FFMPEG = get_ffmpeg_exe()
+    except (ImportError, RuntimeError):
+        pass  # The standalone CLI also works with a system FFmpeg.
 MATCH_OK = 0.85  # a clip's opening frame must match its start image at least this well (right clips: 0.93-1.00)
 PRINTS = {}  # start image -> (mtime, print): start images do not change while their jobs wait
 
@@ -974,8 +980,10 @@ def setup_issue(health):
         return f"Queue paused ({health['paused']}). Review pending jobs and follow Recovery in README.md."
     tabs = health["tabs"]["video"]
     if not tabs:
-        return (f"No Flow tab connected. In chrome://extensions, enable Developer mode and load this folder "
-                f"with Load unpacked:\n{EXT}\nThen open or reload https://flow.google.com/ and run this check again.")
+        return (f"No Flow tab connected.\n1. Open chrome://extensions in your Flow profile.\n"
+                f"2. Turn on Developer mode. Click Load unpacked and select:\n{EXT}\n"
+                "3. Open or reload https://flow.google.com/ and select All media in one project.\n"
+                "4. Open the bridge folder in your agent and ask: Is Flow ready?")
     projects = {t["project"] for t in tabs if t.get("project") and (t.get("grid") or t.get("busy"))}
     if len(projects) > 1:
         return "Close other Flow projects, wait up to 60 seconds and check again."
@@ -1025,7 +1033,7 @@ def main():
                 print(issue)
                 return 1
             print("Ready. One Flow project is connected.")
-            print("No job was submitted. See README.md for the sample image and optional video.")
+            print('No job was submitted. Open the bridge folder in your agent and ask "Is Flow ready?"')
         else:
             print(json.dumps(health, ensure_ascii=False, indent=1))
     elif cmd == "resume":

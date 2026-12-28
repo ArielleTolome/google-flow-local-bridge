@@ -1,0 +1,4 @@
+interface:
+  display_name: "Flow Images"
+  short_description: "Create reference images and compare UGC ad hooks"
+  default_prompt: "Use $flow-images to make three vertical references for an iced coffee ad with zero credits."

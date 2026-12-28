@@ -1,0 +1,4 @@
+interface:
+  display_name: "Check Google Flow"
+  short_description: "Check the Flow connection or find a missing result"
+  default_prompt: "Use $flow-check to see if my Google Flow project is ready without generating anything."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Flow Video"
+  short_description: "Animate a reference or create a clip from a brief"
+  default_prompt: "Use $flow-video to plan a three-second vertical clip from my selected reference. Wait for my approval before spending credits."
