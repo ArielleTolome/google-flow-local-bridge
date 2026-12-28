@@ -34,7 +34,7 @@ This earlier video covers Chrome at **0:18** and the connection check at **0:35*
 |---|---|---|
 | [Check your setup](#installation) | Confirms one project is ready. Submits no job. | Free |
 | [Make the image](#first-image) | Saves a paper sailboat to `shots/boat.png` | 0 quoted credits |
-| [Animate it](#optional-video) | Uploads that image and saves a three-second 720p clip to `shots/boat.mp4` | Up to 9 quoted credits |
+| [Animate it](#optional-video) | Uploads that image and saves a three-second 360p clip to `shots/boat.mp4` | Up to 3 quoted credits |
 
 ## Installation
 
@@ -140,9 +140,11 @@ Wait for `"status": "ok"`, then open **shots/boat.png**. An existing file return
 
 For a 30-second review cut, write four short lines. Generate four eight-second clips with the same still, voice direction and setting. Check the speech and trim the pauses when joining them. The bridge returns individual MP4s. Your agent needs local editing tools to join them. After updating, restart the queue, reload the extension and refresh the Flow tab before choosing Veo.
 
+**Omni 1.2 Flash defaults to 360p** for lower-cost drafts. Ask for a higher resolution explicitly when detail matters. If Flow cannot select the requested resolution, the bridge stops. To check current prices without generating, run `python3 flow_ext.py probe --quotes` with an empty composer. It selects portrait 360p, one output, and checks lengths from three to eight seconds. Quotes vary by account. Restart the queue and agent connection, reload the unpacked extension and refresh Flow after upgrading. Existing jobs and files keep their original settings.
+
 Review `examples/video.json` and open `shots/boat.png` first. Flow receives the prompt and the image. Only upload images you have the rights to use.
 
-**Run this only if you accept a quote of up to 9 credits for one clip.** The example requests Omni 1.2 Flash, 16:9, 720p and three seconds. Your account must offer those settings. Keep the `max_credits` field in the file. Omitting it raises the video default to 20.
+**Run this only if you accept a quote of up to 3 credits for one clip.** The example requests Omni 1.2 Flash, 16:9, 360p and three seconds. Your account must offer those settings. Keep the `max_credits` field in the file. Omitting it raises the video default to 20.
 
 **Mac / Linux**
 
@@ -309,7 +311,7 @@ Repeat only the GET lookup until the job finishes. For a video, set `kind` to `v
 | `first_frame` | Omit | Optional local image path |
 | `model` | Uses the current image model | `omni-1.2-flash` (default) or `veo-3.1-lite-low` |
 | `seconds` | Omit | Omni accepts 3–15 whole seconds. Veo accepts 4, 6 or 8 |
-| `resolution` | Uses Flow's image settings | Omni defaults to `720p`. Omit for Veo, which sets resolution automatically |
+| `resolution` | Uses Flow's image settings | Omni defaults to `360p`. Specify `720p` or `1080p` only when available and wanted. Omit for Veo, which sets resolution automatically |
 
 ## How jobs behave
 

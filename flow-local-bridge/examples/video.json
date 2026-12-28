@@ -4,8 +4,8 @@
     "prompt": "Slow camera push toward the folded indigo paper sailboat as it rocks gently on tiny sunlit ripples, the gold pennant flutters. Natural water sounds only, no music, no voices.",
     "seconds": 3,
     "aspect": "16:9",
-    "resolution": "720p",
-    "max_credits": 9,
+    "resolution": "360p",
+    "max_credits": 3,
     "out": "shots/boat.mp4"
   }
 ]

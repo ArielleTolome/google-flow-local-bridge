@@ -25,6 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 PORT = 18961
+OMNI_DEFAULT_RESOLUTION = "360p"
 MAX_RENDERING = 4  # video jobs generating on Flow at once (Generates stay 20-35 s apart; see the docstring)
 PENDING_MAX = 30 * 60  # a submitted clip no finished video matched in this long is reported needs_review ...
 LATE_MAX = 3 * 3600  # ... and still saved to its out if its video turns up this long after its Generate
@@ -523,7 +524,7 @@ def make_job(spec, project):
             return job
         if model != "omni-1.2-flash":
             raise ValueError("unsupported video model")
-        res = spec.get("resolution", "720p")
+        res = spec.get("resolution", OMNI_DEFAULT_RESOLUTION)
         if type(seconds) is not int or not 3 <= seconds <= 15 or res not in ("360p", "720p", "1080p"):
             raise ValueError("expected 3–15 whole seconds and 360p, 720p or 1080p resolution")
         settings.update(seconds=seconds, resolution=res)

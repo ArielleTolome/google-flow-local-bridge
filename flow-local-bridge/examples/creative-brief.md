@@ -51,7 +51,7 @@ In this example, **B** is the first candidate because the viewer can see the dri
 Paste this second prompt only after choosing a still. Replace B with your choice.
 
 ```text
-Prepare one 3-second, 9:16, 720p video using B's completed image
+Prepare one 3-second, 9:16, 360p video using B's completed image
 job ID as the start frame. Keep the camera fixed. The stream
 continues as the coffee curls around the ice. No text or music.
 

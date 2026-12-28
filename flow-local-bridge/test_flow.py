@@ -65,7 +65,8 @@ class BridgeTest(QueueFixture):
         frame.parent.mkdir()
         frame.write_bytes(b"\x89PNG\r\n\x1a\n")
         job = flow.make_job({**video, "first_frame": str(frame)}, "test")
-        self.assertEqual(job["spec"]["max_credits"], 9)
+        self.assertEqual(job["spec"]["max_credits"], 3)
+        self.assertEqual(job["spec"]["resolution"], "360p")
 
     def test_atomic_validation(self):
         for invalid in ({"prompt": " "}, {"max_credits": -1}, {"max_credits": True}, {"kind": "other"},
@@ -108,6 +109,10 @@ class BridgeTest(QueueFixture):
     def test_video_validation_and_changed_frame(self):
         video = {"out": str(self.root / "clip.mp4"), "prompt": "sailboat", "seconds": 3}
         self.assertNotIn("frame", flow.make_job(video, "test"))
+        self.assertEqual(flow.make_job(video, "test")["spec"]["resolution"], "360p")
+        for res in ("720p", "1080p"):
+            job = flow.make_job({**video, "resolution": res}, "test")
+            self.assertEqual(job["spec"]["resolution"], res)
         for seconds in (2, 16, 3.5, True):
             with self.assertRaises(ValueError):
                 flow.make_job({**video, "seconds": seconds}, "test")

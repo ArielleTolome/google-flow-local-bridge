@@ -89,6 +89,9 @@ class AgentTest(QueueFixture):
         job = flow.JOBS[video["job_id"]]
         self.assertEqual(job["frame"], str(frame))
         self.assertEqual(job["spec"]["max_credits"], 9)
+        self.assertEqual(job["spec"]["resolution"], "360p")
+        hd = bridge.flow_video("explicit HD", 3, resolution="720p")
+        self.assertEqual(flow.JOBS[hd["job_id"]]["spec"]["resolution"], "720p")
         self.assertEqual(Path(job["out"]).parent, bridge.OUTPUT)
 
     def test_recovery_and_boundaries(self):

@@ -60,3 +60,19 @@ test('a refreshed grid opens only the original thumbnail, even when its position
   assert.equal(await openTile(old), 'correct prompt');
   assert.deepEqual(clicks, [replacement]);
 });
+
+test('Omni waits for 360p and refuses a resolution change while quoting', async () => {
+  const source = fs.readFileSync(__dirname + '/extension/content.js', 'utf8');
+  const fn = source.slice(source.indexOf('async function videoSettings('), source.indexOf('async function checkQuote('));
+  const spec = {resolution: '360p', seconds: 3, aspect: '9:16'};
+  const model = 'Omni 1.2 Flash';
+  const length = {tagName: 'INPUT', value: 0};
+  const radio = {selected: true};
+  const settings = vm.runInNewContext('(' + fn + ')', {
+    one: role => role === 'slider' ? length : role === 'radio' ? radio : model,
+    waitFor: async get => get(), text: el => el, checked: el => el.selected,
+    selectRadio: async () => {}, setValue() {},
+    checkQuote: async () => { radio.selected = false; return 3; },
+  });
+  await assert.rejects(settings(spec), /resolution was not selected/);
+});

@@ -191,8 +191,8 @@
       })) throw Error('Veo model, aspect or duration changed.');
       return credits;
     }
-    const res = await waitFor(() => one('radio', new RegExp('^' + spec.resolution + '(?: |$)')), 5000, spec.resolution);
-    if (!checked(res)) click(res);
+    const resolution = new RegExp('^' + spec.resolution + '(?: |$)');
+    await selectRadio(resolution);
     await selectRadio('x1');
     // The Length slider counts steps from Flow's 3-second minimum (0 = 3 s, 12 = 15 s), as the bridge's Home+ArrowRight did.
     const step = spec.seconds - 3;
@@ -203,11 +203,12 @@
     await waitFor(() => { const s = one('slider', 'Length');
                           return s && String(s.value ?? s.getAttribute('aria-valuenow')) === String(step); },
                   4000, `the Length slider to reach ${spec.seconds} s`);
+    const credits = await checkQuote(spec);
     const m = one('button', 'Select model family');
-    const r = one('radio', new RegExp('^' + spec.resolution + '(?: |$)'));
+    const r = one('radio', resolution);
     if (!m || !text(m).includes('Omni 1.2 Flash') || !r || !checked(r))
       throw Error('Requested video model or resolution was not selected.');
-    return checkQuote(spec);
+    return credits;
   }
 
   async function checkQuote(spec) {
@@ -679,7 +680,7 @@
       try {
         const r = await send({type: 'poll', state: tabState()});
         if (r && r.cmd === 'probe') await send({type: 'probe', dump: probe()});
-        if (r && r.cmd === 'quotes' && !busy) {  // Flow's quote per length for a 9:16 720p x1 Omni Flash video; spends nothing
+        if (r && r.cmd === 'quotes' && !busy) {  // Flow's quote per length for a 9:16 360p x1 Omni Flash video; spends nothing
           busy = true;
           const quotes = {};
           try {
@@ -687,7 +688,7 @@
             await directMode({kind: 'video'});
             click(await waitFor(() => one('button', 'Settings trigger'), 5000, 'the settings button'));
             for (const seconds of [3, 4, 5, 6, 7, 8])
-              quotes[seconds] = await videoSettings({aspect: '9:16', resolution: '720p', seconds, max_credits: Infinity})
+              quotes[seconds] = await videoSettings({aspect: '9:16', resolution: '360p', seconds, max_credits: Infinity})
                 .catch(e => String(e.message || e));
           } catch (e) { quotes.error = e.message; }
           finally { key(document.activeElement || document.body, 'Escape'); busy = false; }
