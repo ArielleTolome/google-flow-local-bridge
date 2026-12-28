@@ -1,0 +1,11 @@
+__pycache__/
+.DS_Store
+queue_state.json
+queue_state.tmp
+last_urls.json
+live-tests/
+/flow-local-bridge.zip
+.env
+.env.*
+shots/
+flow-local-bridge/*.json

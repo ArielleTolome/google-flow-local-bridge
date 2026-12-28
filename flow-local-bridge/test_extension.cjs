@@ -1,0 +1,46 @@
+// Run the actual worker with fake Chrome and queue APIs. No browser or network required.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const {test} = require('node:test');
+
+function worker(ready, accepted) {
+  const calls = [];
+  const chrome = {
+    runtime: {onMessage: {addListener() {}}},
+    debugger: {
+      async attach() { calls.push('attach'); },
+      async sendCommand(target, cmd, input) { calls.push(input.type); },
+      async detach() { calls.push('detach'); },
+    },
+    tabs: {async sendMessage() { return ready; }},
+  };
+  const fetch = async () => {
+    calls.push('submit');
+    return {ok: accepted, headers: {get: () => 'application/json'}, json: () => ({detail: 'cancelled'})};
+  };
+  const context = {chrome, fetch, calls, URL};
+  vm.runInNewContext(fs.readFileSync(__dirname + '/extension/background.js', 'utf8'), context);
+  return context;
+}
+
+test('only click after the document and the queue confirm, always detach', async () => {
+  const sender = {tab: {id: 9}, documentId: 'test'};
+  const ready = {x: 10, y: 5};
+  for (const [button, accepted, expected] of [[null, true, []], [ready, false, ['submit']],
+    [ready, true, ['submit', 'mousePressed', 'mouseReleased']]]) {
+    const w = worker(button, accepted);
+    const action = w.generate(sender, 'id', '?tab=9');
+    if (button && accepted) await action;
+    else await assert.rejects(action);
+    assert.deepEqual(w.calls, ['attach', ...expected, 'detach']);
+  }
+});
+
+test('ignore downloads from other sites and other media types', () => {
+  const {matchesDownload} = worker();
+  const item = {url: 'blob:https://flow.google.com/id', filename: '/Downloads/sample.mp4'};
+  assert.ok(matchesDownload(item, 'flow.google.com', 'video'));
+  assert.ok(!matchesDownload(item, 'flow.google.com', 'image'));
+  assert.ok(!matchesDownload({...item, url: 'https://example.org/file'}, 'flow.google.com', 'video'));
+});

@@ -1,0 +1,84 @@
+// Relay only top-level Flow tabs to the local queue.
+const API = 'http://127.0.0.1:18961';
+
+async function call(method, path, body) {
+  const r = await fetch(API + path, {method, headers: {'Content-Type': 'application/json'},
+                                     body: body === undefined ? undefined : JSON.stringify(body)});
+  if (!r.ok) throw Error((await r.json()).detail || `${path}: HTTP ${r.status}`);
+  return r.headers.get('Content-Type')?.includes('json') ? r.json() : r.arrayBuffer();
+}
+
+function toBase64(buf) {
+  let s = '';
+  const bytes = new Uint8Array(buf);
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+function matchesDownload(item, host, kind) {
+  const origin = 'https://' + host;
+  const fromFlow = [item.referrer, item.url, item.finalUrl].some(url => {
+    try { return new URL(url).origin === origin; } catch { return false; }
+  });
+  const ext = {video: /\.mp4$/i, music: /\.wav$/i, image: /\.(png|jpe?g|webp)$/i}[kind];
+  return fromFlow && ext.test(item.filename);
+}
+
+async function nextDownload(host, {since, kind, timeout = 180000}) {
+  // Search after the click as well. A small image can finish before the worker wakes.
+  const end = since + timeout;
+  while (Date.now() < end) {
+    const items = await chrome.downloads.search({startedAfter: new Date(since - 1).toISOString()});
+    const matches = items.filter(item => matchesDownload(item, host, kind));
+    if (matches.length > 1) throw Error('Multiple Flow downloads detected. Check Downloads.');
+    const item = matches[0];
+    if (item?.state === 'complete') return {path: item.filename, size: item.fileSize};
+    if (item?.state === 'interrupted') throw Error('The download was interrupted.');
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  throw Error('No matching Flow download finished. Check Chrome Downloads.');
+}
+
+// Only submit a checked job, on the exact document that prepared it. Never accept arbitrary CDP commands.
+async function generate(sender, id, query) {
+  const target = {tabId: sender.tab.id};
+  await chrome.debugger.attach(target, '1.3');
+  try {
+    const ready = await chrome.tabs.sendMessage(target.tabId, {type: 'confirm', id}, {documentId: sender.documentId});
+    if (!ready) throw Error('The Flow prompt or Generate button changed.');
+    await call('POST', '/ext/submitted/' + id + query, {});
+    const click = {x: ready.x, y: ready.y, button: 'left', clickCount: 1};
+    await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {...click, type: 'mousePressed', buttons: 1});
+    await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {...click, type: 'mouseReleased'});
+  } finally {
+    await chrome.debugger.detach(target).catch(() => {});
+  }
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  (async () => {
+    const host = new URL(sender.url).hostname;
+    if (!sender.tab || sender.frameId !== 0 || !['flow.google.com', 'www.flowmusic.app'].includes(host))
+      throw Error('Unexpected sender');
+    const site = host === 'flow.google.com' ? 'video' : 'music';
+    const query = `?site=${site}&tab=${sender.tab.id}`;
+    switch (msg.type) {
+      case 'poll':
+        await call('POST', '/ext/state' + query, msg.state);
+        return call('GET', '/ext/poll' + query);
+      case 'frame': return {b64: toBase64(await call('GET', '/ext/frame/' + msg.id))};
+      case 'download': return nextDownload(host, msg);
+      case 'log': return call('POST', '/ext/log', {msg: msg.msg});
+      case 'probe': return call('POST', '/ext/probe', msg.dump);
+      case 'generate':
+        if (host !== 'flow.google.com' || !/^[a-f0-9]{32}$/.test(msg.id)) throw Error('Invalid Flow job');
+        return generate(sender, msg.id, query);
+      case 'submitted': return call('POST', '/ext/submitted/' + msg.id + query, {});
+      case 'declined': return call('POST', '/ext/declined' + query, {text: msg.text});
+      case 'beat': return call('POST', '/ext/state' + query, msg.state);
+      case 'result': return call('POST', '/ext/result/' + msg.id + query, msg.result);
+    }
+    throw Error('Unknown message ' + msg.type);
+  })().then(r => reply({ok: true, value: r}), e => reply({ok: false, error: String(e.message || e)}));
+  return true;
+});

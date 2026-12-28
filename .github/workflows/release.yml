@@ -1,0 +1,59 @@
+name: Test and release
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Package only the bridge, tests and installation guide
+        run: |
+          git archive --format=zip --output=flow-local-bridge.zip \
+            --prefix=flow-local-bridge/ --add-file=README.md HEAD:flow-local-bridge \
+            extension/background.js extension/content.js extension/main.js extension/manifest.json \
+            flow_ext.py verify_clips.py menubar/flow.10s.py test_flow.py test_extension.cjs
+          unzip -q flow-local-bridge.zip -d "$RUNNER_TEMP/package"
+
+      - name: Test the extracted ZIP without a Google account
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          cd "$RUNNER_TEMP/package/flow-local-bridge"
+          test -s README.md
+          for script in extension/*.js; do node --check "$script"; done
+          python3 -m unittest -v
+          node --test test_extension.cjs
+
+      - name: Publish this update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base="v$(jq -er .version flow-local-bridge/extension/manifest.json)"
+          tag="$base"
+          if git rev-parse -q --verify "refs/tags/$base" >/dev/null && [ "$(git rev-list -1 "$base")" != "$GITHUB_SHA" ]; then
+            tag="$base+build.$GITHUB_RUN_NUMBER"
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
+          {
+            echo 'Download **flow-local-bridge.zip** below and follow the [installation guide](https://github.com/ArielleTolome/google-flow-local-bridge#installation).'
+            echo
+            if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              git log --format='- %s (%h)' "$BEFORE..HEAD"
+            else
+              git log -1 --format='%b'
+            fi
+          } > notes.md
+          gh release create "$tag" flow-local-bridge.zip --target "$GITHUB_SHA" \
+            --title "Flow Local Bridge $tag" --notes-file notes.md --latest
