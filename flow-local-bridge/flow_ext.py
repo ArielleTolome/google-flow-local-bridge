@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Flow Local Bridge. Open one signed-in Flow project in All media, with the unpacked extension enabled.
 
+  python3 flow_ext.py check                 check this Chrome profile and local tools without generating
   python3 flow_ext.py health                start the local queue if needed and show tab readiness
   python3 flow_ext.py image --jobs JOBS     [{"prompt":"...", "out":"photo.png", "max_credits":0}]
   python3 flow_ext.py video --jobs JOBS     [{"prompt":"...", "seconds":3, "first_frame":"photo.png",
@@ -957,6 +958,31 @@ def grab(title, out, by_prompt=False):
     return 0
 
 
+def setup_issue(health):
+    """Return the next setup step, or None when the current project is ready."""
+    if health["paused"]:
+        return f"Queue paused ({health['paused']}). Review pending jobs and follow Recovery in README.md."
+    tabs = health["tabs"]["video"]
+    if not tabs:
+        return (f"No Flow tab connected. In chrome://extensions, enable Developer mode and load this folder "
+                f"with Load unpacked:\n{EXT}\nThen open or reload https://flow.google.com/ and run this check again.")
+    projects = {t["project"] for t in tabs if t.get("project") and (t.get("grid") or t.get("busy"))}
+    if len(projects) > 1:
+        return "Close other Flow projects, wait up to 60 seconds and check again."
+    if not projects:
+        return "Open a project in Flow, select All media in the sidebar and check again."
+    project = next(iter(projects))
+    for t in tabs:
+        if t.get("project") == project and t.get("role") in ("generator", "both"):
+            if t.get("interruption"):
+                return t["interruption"]
+            if t.get("busy"):
+                return "The bridge is already working. Wait for it to finish and check again."
+            if t.get("grid") and t.get("ready"):
+                return None
+    return "Finish sign-in and onboarding, close any open editor and refresh All media."
+
+
 def main():
     cmd = sys.argv[1:2] and sys.argv[1]
     if cmd == "serve":
@@ -970,15 +996,33 @@ def main():
         server.serve_forever()
     elif cmd == "setup":
         return setup_flow()
-    elif cmd == "health":
-        health = api("GET", "/api/health")
-        if not any(health["extension"].values()):
-            for _ in range(6):
+    elif cmd in ("health", "check"):
+        if cmd == "check":
+            if sys.version_info < (3, 9):
+                print("Install Python 3.9 or newer from https://www.python.org/downloads/.")
+                return 1
+            if not shutil.which(FFMPEG):
+                print("Install FFmpeg, reopen your terminal and check that ffmpeg -version works.")
+                return 1
+        try:
+            health = api("GET", "/api/health")
+            for _ in range(8):
+                if health["tabs"]["video"] or (cmd == "health" and any(health["extension"].values())):
+                    break
                 time.sleep(0.5)
                 health = api("GET", "/api/health")
-                if any(health["extension"].values()):
-                    break
-        print(json.dumps(health, ensure_ascii=False, indent=1))
+        except (OSError, ValueError) as e:
+            print(f"Could not reach the local queue on port {PORT}. Check {LOG_FILE}. {e}", file=sys.stderr)
+            return 1
+        if cmd == "check":
+            issue = setup_issue(health)
+            if issue:
+                print(issue)
+                return 1
+            print("Ready. One Flow project is connected.")
+            print("No job was submitted. See README.md for the sample image and optional video.")
+        else:
+            print(json.dumps(health, ensure_ascii=False, indent=1))
     elif cmd == "resume":
         api("POST", "/api/resume")
         print("resumed")

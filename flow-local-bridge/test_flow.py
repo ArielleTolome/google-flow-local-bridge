@@ -21,7 +21,7 @@ class BridgeTest(unittest.TestCase):
         state = dict(flow.STATE, tabs={"video": {}, "music": {}}, log=[], declines=[], paused=None)
         settings = patch.multiple(flow, PORT=server.server_port, QUEUE_FILE=self.root / "jobs.json",
                                   LOG_FILE=self.root / "log", LAST_URLS=self.root / "urls", STATE=state,
-                                  ORDER=[], JOBS={}, WATCH={}, FFMPEG=flow.FFMPEG)
+                                  ORDER=[], JOBS={}, WATCH=flow.WATCH.copy(), ensure_queue_running=lambda: False)
         settings.start()
         self.addCleanup(settings.stop)
         threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
@@ -31,6 +31,39 @@ class BridgeTest(unittest.TestCase):
 
     def tab(self, tab, project):
         flow.api("POST", "/ext/state?tab=" + tab, {"grid": True, "ready": True, "project": project})
+
+    def test_setup_guidance(self):
+        health = flow.api("GET", "/api/health")
+        self.assertIsNone(flow.setup_issue(health))
+        with patch("sys.argv", ["flow_ext.py", "check"]), patch("builtins.print") as output:
+            self.assertEqual(flow.main(), 0)
+            output.assert_any_call("Ready. One Flow project is connected.")
+            with patch("flow_ext.shutil.which", return_value=None), patch("flow_ext.api") as api:
+                self.assertEqual(flow.main(), 1)
+                api.assert_not_called()
+        self.assertIn("paused", flow.setup_issue({**health, "paused": "verify"}))
+        self.tab("2", "second")
+        self.assertIn("other Flow projects", flow.setup_issue(flow.api("GET", "/api/health")))
+        health["tabs"]["video"][0]["grid"] = False
+        self.assertIn("All media", flow.setup_issue(health))
+        health["tabs"]["video"].clear()
+        self.assertIn("Load unpacked", flow.setup_issue(health))
+        self.assertFalse(flow.ORDER)
+
+    def test_starter_jobs(self):
+        def example(kind):
+            path = flow.HERE / "examples" / f"{kind}.json"
+            job, = json.loads(path.read_text(encoding="utf-8"))
+            return {**job, "kind": kind, "out": str(self.root / job["out"])}
+        image = flow.make_job(example("image"), "test")
+        self.assertEqual(image["spec"]["max_credits"], 0)
+        video = example("video")
+        frame = self.root / video["first_frame"]
+        self.assertEqual(str(frame), image["out"])
+        frame.parent.mkdir()
+        frame.write_bytes(b"\x89PNG\r\n\x1a\n")
+        job = flow.make_job({**video, "first_frame": str(frame)}, "test")
+        self.assertEqual(job["spec"]["max_credits"], 9)
 
     def test_atomic_validation(self):
         for invalid in ({"prompt": " "}, {"max_credits": -1}, {"max_credits": True}, {"kind": "other"},

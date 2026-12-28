@@ -4,10 +4,31 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Test the Windows launcher without Chrome or a Google account
+        working-directory: flow-local-bridge
+        run: |
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
+          python -m unittest -v
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $output = cmd /c "Start.cmd <nul"
+          if (!($output -match '^No Flow tab connected')) {
+            throw "Unexpected launcher output: $output"
+          }
+          exit 0
+
   release:
+    needs: windows
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -20,6 +41,7 @@ jobs:
           git archive --format=zip --output=flow-local-bridge.zip \
             --prefix=flow-local-bridge/ --add-file=README.md HEAD:flow-local-bridge \
             extension/background.js extension/content.js extension/main.js extension/manifest.json \
+            Start.command Start.cmd examples/image.json examples/video.json \
             flow_ext.py verify_clips.py menubar/flow.10s.py test_flow.py test_extension.cjs
           unzip -q flow-local-bridge.zip -d "$RUNNER_TEMP/package"
 
@@ -30,7 +52,8 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
           cd "$RUNNER_TEMP/package/flow-local-bridge"
-          test -s README.md
+          test -s README.md && test -s Start.cmd && test -x Start.command
+          sh -n Start.command
           for script in extension/*.js; do node --check "$script"; done
           python3 -m unittest -v
           node --test test_extension.cjs

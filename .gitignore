@@ -9,3 +9,5 @@ live-tests/
 .env.*
 shots/
 flow-local-bridge/*.json
+
+/tutorial-work/
