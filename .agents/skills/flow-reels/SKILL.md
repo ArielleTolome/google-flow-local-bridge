@@ -5,7 +5,7 @@ description: Plan, assemble and check vertical TikTok, Instagram Reels and UGC a
 
 # Make a vertical edit
 
-Use flow-video for generation and flow-check for status or recovery. For comparisons use flow-experiments. Give a plan only when asked for a plan. Work in plain language. Confirm the offer, audience, target duration, destination and approved budget from context. Keep unsupported prices or testimonials out of publishable assets. Label drafts and keep them private unless distribution is authorized.
+Use flow-video for generation and flow-check for status or recovery. For comparisons use flow-experiments. Give a plan only when asked for a plan. Work in plain language. Confirm the offer, audience, target duration, destination and approved budget from context. Keep unsupported prices or testimonials out of publishable assets. Keep drafts private unless distribution is authorized. Put review status in the folder name. Do not add AI or dramatization labels to the picture, voiceover, captions or end cards. Preserve offer qualifications and check any publishing requirements separately.
 
 ## Choose a format
 

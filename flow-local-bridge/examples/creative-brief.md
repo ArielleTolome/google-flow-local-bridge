@@ -72,7 +72,7 @@ The host and the call both default to **0 quoted credits**. A positive quote req
 | 3–6 s | Product | Hold the real bottle with its label toward the camera. |
 | 6–9 s | Payoff | Grab the finished drink and head out. End with “Shop the blend.” |
 
-Ask for alternate opening takes A and C as well. Use the real product and approved brand assets in the shoot. Label AI references as concept frames and keep them separate from customer testimonials.
+Ask for alternate opening takes A and C as well. Use the real product and approved brand assets in the shoot. Save references in a separate concept folder and keep them separate from customer testimonials.
 
 ## 5. Compare the edits
 

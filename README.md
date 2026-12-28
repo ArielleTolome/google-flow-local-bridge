@@ -79,6 +79,8 @@ The agent can choose a skill automatically. To select one yourself, use `$flow-i
 
 The ZIP includes project skills under `.agents/skills` and `.claude/skills`. These folders may be hidden. **Keep them when moving the project.** The launcher leaves unrelated projects and global agent settings alone. Skills prefer an existing Google Flow MCP connection. With local command access they can also run the same tools directly. [MCP setup](#mcp-for-agents) is optional for those agents.
 
+The creative skills keep production notes outside the artwork. They skip AI and dramatization labels in the edit while preserving requested captions and offer qualifications. Check any publishing requirements separately.
+
 **Credits** default to zero for both skills and MCP. If Flow quotes more, the job stops. Ask for a plan first, then check the [credit settings](#ask-the-agent-to-test-it) before authorizing paid work. The limit applies separately to each job.
 
 ### Test a Reel from brief to scorecard
