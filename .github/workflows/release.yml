@@ -42,7 +42,7 @@ jobs:
             --prefix=flow-local-bridge/ --add-file=README.md HEAD:flow-local-bridge \
             extension/background.js extension/content.js extension/main.js extension/manifest.json \
             Start.command Start.cmd examples/image.json examples/video.json \
-            flow_ext.py verify_clips.py menubar/flow.10s.py test_flow.py test_extension.cjs
+            flow_ext.py flow_mcp.py verify_clips.py menubar/flow.10s.py test_flow.py mcp_tests.py test_extension.cjs
           unzip -q flow-local-bridge.zip -d "$RUNNER_TEMP/package"
 
       - name: Test the extracted ZIP without a Google account
@@ -57,6 +57,7 @@ jobs:
           for script in extension/*.js; do node --check "$script"; done
           python3 -m unittest -v
           node --test test_extension.cjs
+          pipx run --spec uv uv run --no-cache --no-project --python 3.12 --with-requirements flow_mcp.py python -m unittest -v mcp_tests
 
       - name: Publish this update
         env:

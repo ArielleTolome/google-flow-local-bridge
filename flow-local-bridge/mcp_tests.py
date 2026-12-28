@@ -1,0 +1,77 @@
+"""Optional MCP integration tests using the offline queue fixture."""
+import asyncio
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+from mcp import Client, StdioServerParameters
+
+import flow_ext as flow
+import flow_mcp as bridge
+from test_flow import QueueFixture
+
+
+class AgentTest(QueueFixture):
+    def setUp(self):
+        super().setUp()
+        settings = patch.multiple(bridge, OUTPUT=self.root.resolve() / "output", LIMIT=0)
+        settings.start()
+        self.addCleanup(settings.stop)
+
+    def test_protocol(self):
+        async def run():
+            params = StdioServerParameters(command=sys.executable, args=[bridge.__file__],
+                                           env={"FLOW_MCP_MAX_CREDITS": "0"})
+            async with Client(params, mode="legacy") as client:
+                tools = await client.list_tools()
+                self.assertEqual({t.name for t in tools.tools},
+                                 {"flow_status", "flow_job", "flow_image", "flow_video", "flow_collect"})
+                result = await client.call_tool("flow_video", {"prompt": "x", "seconds": 3, "max_credits": 9})
+                self.assertTrue(result.is_error)
+                self.assertIn("host limit", result.content[0].text)
+            async with Client(bridge.server) as client:
+                for bad in (True, -1, 0.1):
+                    result = await client.call_tool("flow_image", {"prompt": "blue canoe", "max_credits": bad})
+                    self.assertTrue(result.is_error)
+                self.assertFalse(flow.ORDER)
+                result = await client.call_tool("flow_image", {"prompt": "blue canoe"})
+                self.assertFalse(result.is_error)
+                jid = result.structured_content["job_id"]
+                polled = flow.api("GET", "/ext/poll?tab=1")["job"]
+                self.assertEqual((polled["id"], polled["max_credits"]), (jid, 0))
+                status = await client.call_tool("flow_job", {"job_id": jid})
+                self.assertEqual(status.structured_content["status"], "running")
+        asyncio.run(run())
+
+    def test_image_to_video(self):
+        image = bridge.flow_image("paper boat")
+        jid = image["job_id"]
+        self.assertEqual(bridge.flow_job(jid)["status"], "queued")
+        self.assertEqual(flow.JOBS[jid]["spec"]["max_credits"], 0)
+        with self.assertRaises(bridge.ToolError):
+            bridge.flow_video("rocking", 3, jid)
+        frame = Path(image["out"])
+        frame.parent.mkdir()
+        frame.write_bytes(b"\x89PNG\r\n\x1a\n")
+        flow.settle(flow.JOBS[jid], "ok", "")
+        with patch.object(bridge, "LIMIT", 9):
+            video = bridge.flow_video("rocking", 3, jid, max_credits=9)
+        job = flow.JOBS[video["job_id"]]
+        self.assertEqual(job["frame"], str(frame))
+        self.assertEqual(job["spec"]["max_credits"], 9)
+        self.assertEqual(Path(job["out"]).parent, bridge.OUTPUT)
+
+    def test_recovery_and_boundaries(self):
+        recovered = bridge.flow_collect("video", "existing clip")
+        self.assertEqual(bridge.flow_job(recovered["job_id"])["status"], "submitted")
+        self.assertIsNone(flow.api("GET", "/ext/poll?tab=1")["job"])
+        with self.assertRaisesRegex(bridge.ToolError, "duplicate active prompt"):
+            bridge.flow_video("existing clip", 3)
+        normal, = flow.enqueue([self.image])
+        for jid in (normal, "../health", "f" * 32):
+            with self.assertRaises(bridge.ToolError):
+                bridge.flow_job(jid)
+        flow.api("POST", "/api/pause", {})
+        with self.assertRaisesRegex(bridge.ToolError, "paused"):
+            bridge.flow_image("never sent")
+        self.assertEqual(len(flow.ORDER), 2)

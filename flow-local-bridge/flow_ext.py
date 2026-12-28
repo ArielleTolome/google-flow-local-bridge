@@ -958,6 +958,16 @@ def grab(title, out, by_prompt=False):
     return 0
 
 
+def read_health(any_site=False):
+    health = api("GET", "/api/health")
+    for _ in range(8):
+        if health["tabs"]["video"] or (any_site and any(health["extension"].values())):
+            break
+        time.sleep(0.5)
+        health = api("GET", "/api/health")
+    return health
+
+
 def setup_issue(health):
     """Return the next setup step, or None when the current project is ready."""
     if health["paused"]:
@@ -1005,12 +1015,7 @@ def main():
                 print("Install FFmpeg, reopen your terminal and check that ffmpeg -version works.")
                 return 1
         try:
-            health = api("GET", "/api/health")
-            for _ in range(8):
-                if health["tabs"]["video"] or (cmd == "health" and any(health["extension"].values())):
-                    break
-                time.sleep(0.5)
-                health = api("GET", "/api/health")
+            health = read_health(any_site=cmd == "health")
         except (OSError, ValueError) as e:
             print(f"Could not reach the local queue on port {PORT}. Check {LOG_FILE}. {e}", file=sys.stderr)
             return 1

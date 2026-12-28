@@ -11,7 +11,7 @@ from unittest.mock import patch
 import flow_ext as flow
 
 
-class BridgeTest(unittest.TestCase):
+class QueueFixture(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -32,6 +32,8 @@ class BridgeTest(unittest.TestCase):
     def tab(self, tab, project):
         flow.api("POST", "/ext/state?tab=" + tab, {"grid": True, "ready": True, "project": project})
 
+
+class BridgeTest(QueueFixture):
     def test_setup_guidance(self):
         health = flow.api("GET", "/api/health")
         self.assertIsNone(flow.setup_issue(health))
