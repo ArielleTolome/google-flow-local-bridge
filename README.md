@@ -131,7 +131,7 @@ For a missing download, check History and active jobs first. Use `./flow collect
 
 ## Automatic updates
 
-Starting with the v0.10.0 release ZIP, **opening Start with no arguments** checks this repository’s latest public GitHub Release at most once per day. When idle, the bridge downloads a newer package, verifies its SHA-256 against GitHub’s asset digest and checks the file inventory before replacing managed files. No background scheduler is installed. Ordinary CLI, skill and MCP requests do not trigger updates. Updates never submit Flow jobs.
+Starting with the v0.10.1 release ZIP, **opening Start with no arguments** checks this repository’s latest public GitHub Release at most once per day. When idle, the bridge downloads a newer package, verifies its SHA-256 against GitHub’s asset digest and checks the file inventory before replacing managed files. No background scheduler is installed. Ordinary CLI, skill and MCP requests do not trigger updates. Updates never submit Flow jobs.
 
 | Inside the extracted folder | Action |
 |---|---|
@@ -143,7 +143,7 @@ Starting with the v0.10.0 release ZIP, **opening Start with no arguments** check
 
 Use `.\flow.cmd` in Windows PowerShell. The updater skips busy queues and refuses to overwrite locally edited files that a release would replace. It leaves your shots, job history, runtime and preferences in place. If offline or busy, use the manual update command when ready. If an update is interrupted, preserve the contents of `.flow/updating` for recovery and avoid submitting new jobs until the installation is consistent.
 
-**After an update**, reload Flow Local Bridge at `chrome://extensions`, refresh your Flow tab, run Start again and reconnect your agent. Chrome controls activation of unpacked extension changes. Keep the original install location. For versions before v0.10.0, finish jobs and stop the old queue, then install the [current ZIP](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/flow-local-bridge.zip) once using the [installation guide](#installation). Keep your previous outputs. Git checkouts use Git for updates.
+**After an update**, reload Flow Local Bridge at `chrome://extensions`, refresh your Flow tab, run Start again and reconnect your agent. Chrome controls activation of unpacked extension changes. Keep the original install location. For versions before v0.10.1, finish jobs and stop the old queue, then install the [current ZIP](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/flow-local-bridge.zip) once using the [installation guide](#installation). Keep your previous outputs. Git checkouts use Git for updates.
 
 ## First image
 

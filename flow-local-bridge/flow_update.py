@@ -7,7 +7,6 @@ import re
 import shutil
 import stat
 import sys
-import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -132,7 +131,7 @@ def install(files, current, tag):
         for name in sorted(old["files"].keys() | files.keys()):
             path = root / name
             if (path.resolve() != path or not path.is_relative_to(root) or ".." in path.parts
-                    or not re.fullmatch(r"flow|[a-zA-Z0-9_-]+[.](?:py|md|pdf|cmd|command)|"
+                    or not re.fullmatch(r"flow|test_extension[.]cjs|[a-zA-Z0-9_-]+[.](?:py|md|pdf|cmd|command)|"
                                         r"(?:extension|examples|menubar|[.]agents/skills|[.]claude/skills)/[a-zA-Z0-9_./-]+", name)):
                 raise ValueError("Unsafe release destination")
             if old["files"].get(name) == hashes.get(name) and path.is_file():

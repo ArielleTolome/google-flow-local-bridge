@@ -76,6 +76,18 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
           cd "$RUNNER_TEMP/package/flow-local-bridge"
+          python3 -B - <<'PYTHON'
+          import os
+          from pathlib import Path
+          import flow_update as u
+          data = Path(os.environ["GITHUB_WORKSPACE"], "flow-local-bridge.zip").read_bytes()
+          tag = os.environ["BRIDGE_TAG"]
+          files = u.unpack(data, "sha256:" + u.digest(data), tag)
+          Path("README.md").write_text("Previous release")
+          u.stamp(Path.cwd(), "v0.0.0")
+          u.install(files, "v0.0.0", tag)
+          assert u.version() == tag and Path("README.md").read_bytes() == files["README.md"]
+          PYTHON
           test "$(head -c 5 Flow-Handbook.pdf)" = "%PDF-"
           test "$(head -c 5 Flow-Installation-Guide.pdf)" = "%PDF-"
           test -s README.md && test -s examples/creative-brief.md && test -s Start.cmd && test -x Start.command
