@@ -12,6 +12,7 @@ def main(argv, run_tool):
     parser = argparse.ArgumentParser(prog="flow", description="Google Flow Local Bridge • results are JSON")
     parser.add_argument("--version", action="version", version=flow_update.version())
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("setup", help="connect Chrome and your AI agents interactively")
     commands.add_parser("status", help="check readiness and the host credit limit")
     commands.add_parser("diagnostics", help="show a redacted local debug report")
     reports = commands.add_parser("reports", help="control automatic public GitHub bug reports")
@@ -46,6 +47,9 @@ def main(argv, run_tool):
 
     args = vars(parser.parse_args(argv))
     command = args.pop("command")
+    if command == "setup":
+        import flow_setup
+        return flow_setup.run()
     if command == "reports":
         return flow_reports.configure(args["mode"])
     if command == "update":

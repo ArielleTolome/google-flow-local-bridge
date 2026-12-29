@@ -4,7 +4,7 @@
 
 **[Download the latest ZIP](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/flow-local-bridge.zip)** · [Installation](#installation) · [Ask in plain language](#ask-in-plain-language) · [CLI](#flow-cli) · [Updates](#automatic-updates) · [Optional MCP](#mcp-for-agents) · [Releases](https://github.com/ArielleTolome/google-flow-local-bridge/releases) · [Report a problem](https://github.com/ArielleTolome/google-flow-local-bridge/issues)
 
-**Quick start** — Extract the ZIP, [run Start](#installation), approve the extension in Chrome and open the folder in your AI assistant. Ask **“Is Flow ready?”** The six skills cover connection checks, images, video, vertical edits, drama ads and creative tests.
+**[Install with one command](#installation)** in Terminal or PowerShell. Setup guides you through Chrome and offers to connect Claude Code, Codex and Antigravity. Then ask **“Is Flow ready?”**
 
 **[Installation guide for Mac, Windows and Linux (PDF)](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/Flow-Installation-Guide.pdf)** · **[Image and video handbook (PDF)](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/Flow-Handbook.pdf)** · Both guides are included in the ZIP.
 
@@ -39,6 +39,30 @@ This earlier video covers Chrome at **0:18** and the connection check at **0:35*
 | [Animate it](#optional-video) | Uploads that image and saves a three-second 360p clip to `shots/boat.mp4` | Up to 3 quoted credits |
 
 ## Installation
+
+Paste one command into a terminal on the computer where you use Google Chrome. Run it as your normal user. No GitHub account, Python installation or administrator access is required.
+
+**macOS or Linux · Terminal**
+
+```sh
+curl -fsSL https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/install.sh | sh
+```
+
+**Windows · PowerShell**
+
+```powershell
+iex (New-Object Net.WebClient).DownloadString('https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/install.ps1')
+```
+
+These commands run a script from the latest GitHub release. You can inspect the [shell installer](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/install.sh) or [PowerShell installer](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/install.ps1) first. The installer verifies the ZIP, sets up local tools in **FlowBridge** inside your home folder and starts the queue. Allow a few minutes on the first run. On Linux, have `curl` and `unzip` available.
+
+1. In Chrome, open `chrome://extensions` if it didn't open automatically. Turn on **Developer mode**, click **Load unpacked** and select the **extension** folder inside **FlowBridge**. Review the permissions. Return to the terminal and press Enter.
+2. Sign in to Google Flow in the same Chrome profile, open one project in **All media** and leave the prompt empty. Press Enter to verify the connection. This check spends no credits.
+3. Type **y** for each installed agent CLI you want to connect across projects. Restart those agents. You can also open **FlowBridge** as a project to use the [six bundled skills](#ask-in-plain-language). Try asking **“Is Flow ready? Don’t generate anything.”**
+
+Run the same command again to resume or update. From the installed folder you can also run `./flow setup` or `.\flow.cmd setup`. If you already installed the ZIP elsewhere, run setup in that folder after updating to v0.14.0 or newer. Keep one active installation per computer. Automatic public bug reports remain off by default.
+
+### Manual ZIP installation
 
 [Open the illustrated installation guide](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/Flow-Installation-Guide.pdf) and choose Mac (page 2), Windows (page 3) or Linux (page 4). Continue to Chrome setup on page 5 and the free connection check on page 6. If you’re offline, open `Flow-Installation-Guide.pdf` inside the extracted folder.
 

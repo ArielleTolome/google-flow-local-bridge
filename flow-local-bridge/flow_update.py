@@ -124,7 +124,7 @@ def install(files, current, tag):
             raise ValueError("Installation changed. Check again.")
         hashes = {name: digest(data) for name, data in files.items()}
         if not {"flow_ext.py", "flow_mcp.py", "flow", "flow.cmd", "Start.command", "Start.cmd",
-                "extension/manifest.json", "flow_update.py", "flow_cli.py", "flow_reports.py"} <= files.keys():
+                "extension/manifest.json", "flow_update.py", "flow_cli.py", "flow_reports.py", "flow_setup.py"} <= files.keys():
             raise ValueError("Missing required bridge files")
         # Only replace managed files that still match the previously installed release.
         changes = []

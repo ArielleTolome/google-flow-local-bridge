@@ -12,6 +12,7 @@ from mcp import Client, StdioServerParameters
 import flow_ext as flow
 import flow_mcp as bridge
 import flow_cli
+import flow_setup
 from test_flow import QueueFixture
 
 
@@ -58,6 +59,28 @@ class AgentTest(QueueFixture):
         self.assertEqual(flow.JOBS[video["job_id"]]["spec"]["max_credits"], 0)
         old = run("collect", "--kind", "image", "--prompt", "already made")
         self.assertEqual(flow.JOBS[old["job_id"]]["status"], "submitted")
+
+    def test_guided_setup(self):
+        ready = flow.api("GET", "/api/health")
+        missing = dict(ready, tabs={"video": []})
+        with patch("sys.stdin.isatty", return_value=True), patch("sys.stdout.isatty", return_value=True), \
+                patch.object(flow, "api", return_value=missing), patch.object(flow, "read_health", return_value=ready), \
+                patch.object(flow_setup, "open_chrome") as chrome, patch.object(flow_setup, "show_folder") as folder, \
+                patch("shutil.which", return_value="installed"), patch.object(flow_setup, "connect") as connect, \
+                patch("builtins.input", side_effect=["", "", "y", "", "n"]), patch("builtins.print") as output:
+            flow_cli.main(["setup"], bridge.run_tool)
+            self.assertEqual([c.args[0] for c in chrome.call_args_list], ["chrome://extensions/", "https://flow.google.com/"])
+            folder.assert_called_once()
+            connect.assert_called_once_with("claude")
+            self.assertIn("Ready. One Flow project", str(output.call_args_list))
+            self.assertFalse(flow.ORDER)
+
+    def test_setup_preserves_existing_agent(self):
+        with patch("subprocess.run") as run, patch("shutil.which", return_value="antigravity"):
+            run.return_value.stdout = "NAME COMMAND\ngoogle-flow  existing\n"
+            flow_setup.connect("antigravity")
+            self.assertEqual(run.call_count, 1)
+            self.assertEqual(run.call_args.args[0], ["antigravity", "mcp", "list"])
 
     def test_protocol(self):
         async def run():

@@ -19,7 +19,7 @@ class UpdateTest(QueueFixture):
         self.old = "v0.10.0+build.9"
         self.new = "v0.10.0+build.10"
         self.files = {key: b"initial" for key in ("Start.command", "Start.cmd", "flow", "flow.cmd",
-                      "flow_ext.py", "flow_mcp.py", "flow_update.py", "flow_cli.py", "flow_reports.py", "test_extension.cjs")}
+                      "flow_ext.py", "flow_mcp.py", "flow_update.py", "flow_cli.py", "flow_reports.py", "flow_setup.py", "test_extension.cjs")}
         self.files["extension/manifest.json"] = b'{"version":"0.10.0"}'
         for name, data in self.files.items():
             target = self.install / name

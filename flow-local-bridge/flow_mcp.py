@@ -152,7 +152,9 @@ if __name__ == "__main__":
     elif sys.argv[1:2] == ["cli"]:
         import flow_cli
         try:
-            print(json.dumps(flow_cli.main(sys.argv[2:], run_tool)))
+            result = flow_cli.main(sys.argv[2:], run_tool)
+            if result is not None:
+                print(json.dumps(result))
         except (ToolError, OSError, ValueError) as error:
             sys.exit(json.dumps({"error": str(error)}))
     elif len(sys.argv) == 2 and sys.argv[1] in ("flow_status", "flow_diagnostics", "flow_image", "flow_video", "flow_job", "flow_collect"):

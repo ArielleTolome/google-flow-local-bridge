@@ -1,0 +1,111 @@
+"""Interactive setup for the release installer and 'flow setup'."""
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import flow_ext as flow
+
+
+def ask(question):
+    try:
+        return input(question).strip().lower()
+    except EOFError:
+        return "q"
+
+
+def open_chrome(url):
+    try:
+        if sys.platform == "darwin":
+            subprocess.run(["open", "-a", "Google Chrome", url], check=True)
+        elif os.name == "nt":
+            for key in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+                if key in os.environ:
+                    chrome = Path(os.environ[key]) / "Google/Chrome/Application/chrome.exe"
+                    if chrome.is_file():
+                        subprocess.Popen([chrome, url])
+                        return
+            raise FileNotFoundError
+        else:
+            subprocess.Popen(["google-chrome", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.CalledProcessError):
+        print(f"Open {url} in Google Chrome. If needed, install Chrome from https://www.google.com/chrome/")
+
+
+def connect(client):
+    # Claude refuses duplicate names. Codex and Antigravity can replace them.
+    cmd = [shutil.which(client) or client, "mcp"]
+    if client != "claude":
+        listing = subprocess.run([*cmd, "list"], capture_output=True, text=True, timeout=20, check=True)
+        if re.search(r"(?m)^\s*google-flow(?:\s|$)", listing.stdout):
+            print("Keeping the existing google-flow connection.")
+            return
+    launcher = (["cmd.exe", "/d", "/c", str(flow.HERE / "Start.cmd")] if os.name == "nt"
+                else ["/bin/sh", str(flow.HERE / "Start.command")])
+    scope = ["--scope", "user"] if client == "claude" else []
+    result = subprocess.run([*cmd, "add", *scope, "google-flow", "--", *launcher, "mcp"],
+                            capture_output=True, text=True, timeout=30)
+    if result.returncode:
+        if client == "claude" and "already exists" in (result.stdout + result.stderr):
+            print("Keeping the existing google-flow connection.")
+            return
+        raise ValueError("The client rejected the connection.")
+    print(f"Connected {client}. Restart it to load the Flow tools.")
+
+
+def show_folder():
+    try:
+        if os.name == "nt":
+            os.startfile(flow.HERE)
+        else:
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", flow.HERE])
+    except OSError:
+        print("Open the folder above in your file manager.")
+
+
+def run():
+    print(f"\nInstalled in {flow.HERE}")
+    print("Checking the local queue. Setup never generates media or spends credits.")
+    if not shutil.which(flow.FFMPEG):
+        raise ValueError("FFmpeg is missing. Check the launcher download and run setup again.")
+    health = flow.api("GET", "/api/health")
+    issue = flow.setup_issue(health)
+    interactive = sys.stdin.isatty() and sys.stdout.isatty()
+    if interactive and not health["paused"] and not health["tabs"]["video"]:
+        print("\n1. In Chrome, open chrome://extensions and turn on Developer mode.")
+        print("   Choose Load unpacked and select the extension folder below. Review its permissions.")
+        print(f"   {flow.EXT}")
+        show_folder()
+        open_chrome("chrome://extensions/")
+        if ask("Press Enter after loading the extension, or Q to finish later. ") != "q":
+            print("\n2. Sign in at https://flow.google.com/ in the same Chrome profile.")
+            print("   Open one project, select All media and leave the prompt empty.")
+            open_chrome(flow.DEFAULT_URLS["video"])
+        else:
+            interactive = False
+    while interactive and issue:
+        if health["tabs"]["video"] or health["paused"]:
+            print(issue)
+        if ask("Press Enter to check the connection, or Q to finish later. ") == "q":
+            interactive = False
+            break
+        health = flow.read_health()
+        issue = flow.setup_issue(health)
+        if issue and not health["tabs"]["video"] and not health["paused"]:
+            print(issue)
+    if issue:
+        print(f"\nInstalled. Chrome setup is still pending.\n{issue}")
+        print("Run the same install command again to continue.")
+    else:
+        print("\nReady. One Flow project is connected.")
+    if interactive:
+        for client, name in (("claude", "Claude Code"), ("codex", "Codex"), ("antigravity", "Antigravity")):
+            if shutil.which(client) and ask(f"Add Google Flow to {name} for this user across projects? [y/N] ") in ("y", "yes"):
+                try:
+                    connect(client)
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    print(f"Could not connect {name}. Check its MCP settings or open the bridge folder directly.")
+    print(f"\nOpen {flow.HERE} as a project in your agent to use the bundled skills.")
+    print('Try asking "Is Flow ready? Do not generate anything."')
