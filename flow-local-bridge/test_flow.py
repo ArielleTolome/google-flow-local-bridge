@@ -52,6 +52,16 @@ class BridgeTest(QueueFixture):
         self.assertIn("Load unpacked", flow.setup_issue(health))
         self.assertFalse(flow.ORDER)
 
+    def test_reload_only_when_idle(self):
+        def state(version, busy=False):
+            return flow.api("POST", "/ext/state?tab=1", {"version": version, "busy": busy,
+                            "grid": True, "ready": not busy, "project": "test"})
+        self.assertFalse(state(flow.EXT_VERSION))
+        self.assertFalse(state("0.1.0", True))
+        self.assertEqual(state("0.1.0"), {"reload": flow.EXT_VERSION})
+        flow.enqueue([self.image])
+        self.assertFalse(state("0.1.0"))
+
     def test_starter_jobs(self):
         def example(kind):
             path = flow.HERE / "examples" / f"{kind}.json"

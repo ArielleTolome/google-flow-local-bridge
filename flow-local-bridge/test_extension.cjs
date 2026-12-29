@@ -7,7 +7,7 @@ const {test} = require('node:test');
 function worker(ready, accepted) {
   const calls = [];
   const chrome = {
-    runtime: {onMessage: {addListener() {}}},
+    runtime: {onMessage: {addListener() {}}, onInstalled: {addListener(fn) { this.fire = fn; }}},
     debugger: {
       async attach() { calls.push('attach'); },
       async sendCommand(target, cmd, input) { calls.push(input.type); },
@@ -19,7 +19,7 @@ function worker(ready, accepted) {
     calls.push('submit');
     return {ok: accepted, headers: {get: () => 'application/json'}, json: () => ({detail: 'cancelled'})};
   };
-  const context = {chrome, fetch, calls, URL};
+  const context = {chrome, fetch, calls, URL, setTimeout};
   vm.runInNewContext(fs.readFileSync(__dirname + '/extension/background.js', 'utf8'), context);
   return context;
 }
@@ -108,4 +108,21 @@ test('images use the exact model and ratio and recheck both after pricing', asyn
   await assert.rejects(settings(spec), /aspect ratio changed/);
   change = () => {};
   assert.equal(await settings({aspect: '4:5'}), 0);
+});
+
+test('reload once for a matching disk update, then reconnect without tab navigation', async () => {
+  const w = worker();
+  const {runtime} = w.chrome;
+  runtime.getURL = file => 'chrome-extension://bridge/' + file;
+  runtime.reload = () => w.calls.push('reload');
+  w.fetch = async () => ({json: () => ({version: '2'})});
+  assert.equal(await w.reloadIfInstalled('1', '1'), false);
+  assert.equal(await w.reloadIfInstalled('1', '3'), false);
+  await Promise.all([w.reloadIfInstalled('1', '2'), w.reloadIfInstalled('1', '2')]);
+  w.chrome.tabs.query = async () => [{id: 1}];
+  w.chrome.scripting = {executeScript: async s => w.calls.push(s.files[0])};
+  await runtime.onInstalled.fire({reason: 'install'});
+  assert.deepEqual(w.calls, ['reload']);
+  await runtime.onInstalled.fire({reason: 'update'});
+  assert.deepEqual(w.calls, ['reload', 'main.js', 'content.js']);
 });

@@ -4,7 +4,7 @@
 
 **[Download the latest ZIP](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/flow-local-bridge.zip)** · [Installation](#installation) · [Ask in plain language](#ask-in-plain-language) · [CLI](#flow-cli) · [Updates](#automatic-updates) · [Optional MCP](#mcp-for-agents) · [Releases](https://github.com/ArielleTolome/google-flow-local-bridge/releases) · [Report a problem](https://github.com/ArielleTolome/google-flow-local-bridge/issues)
 
-**Quick start** — Extract the ZIP, [run Start](#installation), approve the extension in Chrome and open the folder in your AI assistant. Ask **“Is Flow ready?”** The five included skills cover connection checks, images, video, vertical edits and creative tests.
+**Quick start** — Extract the ZIP, [run Start](#installation), approve the extension in Chrome and open the folder in your AI assistant. Ask **“Is Flow ready?”** The six skills cover connection checks, images, video, vertical edits, drama ads and creative tests.
 
 **[Installation guide for Mac, Windows and Linux (PDF)](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/Flow-Installation-Guide.pdf)** · **[Image and video handbook (PDF)](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/Flow-Handbook.pdf)** · Both guides are included in the ZIP.
 
@@ -76,6 +76,7 @@ Open the **whole extracted folder** as the project in Codex, Claude Code or a co
 | “Show me three vertical references for an iced coffee ad. Try a selfie, a pour and a bottle reveal. Spend zero credits.” | `flow-images` |
 | “Plan a three-second vertical clip from B. Keep the camera still and wait for my approval.” | `flow-video` |
 | “Plan a one-minute vertical ad with a tabletop demo, timed captions and three opening lines.” | `flow-reels` |
+| “Write a one-minute family drama around a guitar for sale. Plan six vertical Omni shots at 360p and show the budget first.” | `flow-drama` |
 | “Compare Veo and Omni using matched hooks. Build a scorecard and show me the credit estimate before generating.” | `flow-experiments` |
 | “Find my last Flow clip using its job ID. Don’t generate another one.” | `flow-check` |
 
@@ -100,7 +101,7 @@ The creative skills keep production notes outside the artwork. They skip AI and 
 - Use a desktop Mac (Intel or Apple silicon), Windows on x64 or ARM64, or a recent glibc Linux desktop on x64 or ARM64. The launcher needs internet access to GitHub and PyPI on first run. Mac and Linux use tar, curl or wget, and shasum or sha256sum. Windows uses PowerShell. Start checks the SHA-256 digest of the pinned [uv](https://docs.astral.sh/uv/) download before running it.
 - If setup fails, check the network, available disk space and write access to the extracted folder. Run Start again. If verification fails, stop and download a fresh release. Keep system security protections enabled.
 - If your agent cannot find the skills, check that you opened the parent of **extension** from the release ZIP, including hidden folders. Restart the agent session. A source checkout has Codex skills at the repository root and launchers inside `flow-local-bridge`.
-- Chrome grants broad debugger and download access. The bridge attaches to the requesting Flow tab, checks the job, prompt and focused button, clicks Generate and detaches. You may see a debugging banner. Keep DevTools closed on the tab. The extension can observe downloads, runs on Flow and Flow Music and talks to `127.0.0.1:18961`. Keep that port local and use a trusted computer.
+- Chrome grants debugger, download and scripting access. Scripting reconnects the bundled scripts to open Flow and Flow Music tabs after an extension reload. The bridge attaches to the requesting Flow tab, checks the job, prompt and focused button, clicks Generate and detaches. You may see a debugging banner. Keep DevTools closed on the tab. The extension can observe downloads, runs on Flow and Flow Music and talks to `127.0.0.1:18961`. Keep that port local and use a trusted computer.
 
 </details>
 
@@ -143,7 +144,9 @@ Starting with the v0.10.1 release ZIP, **opening Start with no arguments** check
 
 Use `.\flow.cmd` in Windows PowerShell. The updater skips busy queues and refuses to overwrite locally edited files that a release would replace. It leaves your shots, job history, runtime and preferences in place. If offline or busy, use the manual update command when ready. If an update is interrupted, preserve the contents of `.flow/updating` for recovery and avoid submitting new jobs until the installation is consistent.
 
-**After an update**, reload Flow Local Bridge at `chrome://extensions`, refresh your Flow tab, run Start again and reconnect your agent. Chrome controls activation of unpacked extension changes. Keep the original install location. For versions before v0.10.1, finish jobs and stop the old queue, then install the [current ZIP](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/flow-local-bridge.zip) once using the [installation guide](#installation). Keep your previous outputs. Git checkouts use Git for updates.
+**Automatic extension reload starts with v0.11.0.** Leave Developer mode enabled. After an update, run Start again and reconnect your agent. When the new queue is running, the extension checks the version in its own folder on an idle poll. If it matches the new queue, Chrome reloads the extension and the bridge reconnects open Flow and Flow Music tabs without navigating away from a draft. No new sites are granted. A ZIP with only documentation changes needs no extension reload. Changes to the page’s file picker hook take effect on the next page load.
+
+**Upgrading from an older version?** Versions before v0.10.1 need the [current ZIP](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/flow-local-bridge.zip) once. Finish jobs, stop the old queue and keep your previous outputs. For extensions older than v0.11.0, reload Flow Local Bridge once at `chrome://extensions`, review the new scripting permission and refresh the Flow tab after saving drafts. Use these same steps if Chrome disables a permission, you loaded another folder or the tab does not reconnect. Git checkouts use Git for updates.
 
 ## First image
 
@@ -161,7 +164,7 @@ For a custom shape, ask for a **local center crop**. This example requests a nat
 {"prompt":"Centered iced coffee on a blue table, generous room around the glass","model":"Nano Banana 2.1","aspect":"16:9","crop_to":"191:100","max_credits":0}
 ```
 
-This is a `flow_image` call. For CLI job files, add an unused `out` path and wrap the object in an array. After upgrading, restart the queue and MCP client, reload the extension and refresh the Flow tab. Older queues may ignore new fields sent directly over HTTP.
+This is a `flow_image` call. For CLI job files, add an unused `out` path and wrap the object in an array. After upgrading, follow the [update steps](#automatic-updates). Older queues may ignore new fields sent directly over HTTP.
 
 For a repeatable file-based example, use the manual commands below. The bundled image and video job files share the path `shots/boat.png`. Skill results have different names, so ask your agent to animate those by job ID.
 

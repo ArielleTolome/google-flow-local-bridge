@@ -2,6 +2,9 @@
 // time using in-page DOM actions: checks accessible roles and names,
 // and verifies model, resolution, length, credit quote and prompt before clicking Generate.
 (() => {
+  // An update can overlap a new document's normal content-script injection.
+  if (globalThis.flowBridgeActive) return;
+  globalThis.flowBridgeActive = true;
   let alive = true, busy = false;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 

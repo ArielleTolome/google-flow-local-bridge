@@ -60,7 +60,7 @@ jobs:
             Start.command Start.cmd flow flow.cmd flow_cli.py flow_update.py Flow-Handbook.pdf Flow-Installation-Guide.pdf \
             examples/image.json examples/video.json examples/creative-brief.md \
             flow_ext.py flow_mcp.py verify_clips.py menubar/flow.10s.py test_flow.py test_update.py mcp_tests.py test_extension.cjs | tar -x -C "$RUNNER_TEMP/stage"
-          git archive --prefix=flow-local-bridge/ HEAD .agents/skills/flow-check .agents/skills/flow-images .agents/skills/flow-video .agents/skills/flow-reels .agents/skills/flow-experiments | tar -x -C "$RUNNER_TEMP/stage"
+          git archive --prefix=flow-local-bridge/ HEAD .agents/skills/flow-check .agents/skills/flow-images .agents/skills/flow-video .agents/skills/flow-reels .agents/skills/flow-experiments .agents/skills/flow-drama | tar -x -C "$RUNNER_TEMP/stage"
           output="$RUNNER_TEMP/flow-local-bridge.zip"
           root="$RUNNER_TEMP/stage/flow-local-bridge"
           cp -R "$root/.agents" "$root/.claude"
@@ -91,7 +91,7 @@ jobs:
           test "$(head -c 5 Flow-Handbook.pdf)" = "%PDF-"
           test "$(head -c 5 Flow-Installation-Guide.pdf)" = "%PDF-"
           test -s README.md && test -s examples/creative-brief.md && test -s Start.cmd && test -x Start.command
-          for skill in flow-check flow-images flow-video flow-reels flow-experiments; do
+          for skill in flow-check flow-images flow-video flow-reels flow-experiments flow-drama; do
             test -s ".agents/skills/$skill/SKILL.md"
             diff -r ".agents/skills/$skill" ".claude/skills/$skill"
           done

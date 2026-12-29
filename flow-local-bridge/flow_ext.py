@@ -35,6 +35,7 @@ TAB_GONE = 5 * 60  # ... and its half-prepared job goes back in line (a throttle
 COLLECT_CMDS = ("tiles", "tile:", "grab:", "grabp:")  # probe commands the collecting tab answers
 HERE = Path(__file__).resolve().parent
 EXT = HERE / "extension"
+EXT_VERSION = json.loads((EXT / "manifest.json").read_bytes())["version"]
 RELEASE = HERE / "bridge-release.json"
 UPDATE_LOCK = HERE / ".flow" / "updating"
 STARTED_RELEASE = RELEASE.read_bytes() if RELEASE.is_file() else None
@@ -689,7 +690,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(None, raw=raw, ctype="application/octet-stream")
             if p == "/api/health":
                 now = time.time()
-                keys = ("url", "project", "grid", "ready", "busy", "hidden", "interruption")
+                keys = ("url", "version", "project", "grid", "ready", "busy", "hidden", "interruption")
                 tabs = {s: [{"tab": t, "role": role_of(s, t), "polled": round(now - st["seen"], 1),
                              **{k: st.get(k) for k in keys}} for t, st in live_tabs(s)] for s in SITES}
                 active = [JOBS[i] for i in ORDER if JOBS[i]["status"] in ("queued", "running", "submitted")]
@@ -748,6 +749,12 @@ class Handler(BaseHTTPRequestHandler):
                     remember_url(site, url)
                 for gone in [t for t, s in tabs.items() if now - s["seen"] > 3600]:
                     del tabs[gone]
+                version = data.get("version")
+                if (version and version != EXT_VERSION and not UPDATE_LOCK.exists() and not release_changed()
+                        and not any(t.get("busy") for s in SITES for _, t in live_tabs(s))
+                        and not any(j["status"] in ("queued", "running", "submitted") or awaiting(j, now)
+                                    for j in JOBS.values())):
+                    return self.reply({"reload": EXT_VERSION})
                 return self.reply({})
             if p == "/ext/log":
                 note(str(data.get("msg", "")))

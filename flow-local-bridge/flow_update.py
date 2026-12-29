@@ -19,7 +19,7 @@ import flow_ext as flow
 REPO = "ArielleTolome/google-flow-local-bridge"
 ASSET = "flow-local-bridge.zip"
 LIMIT = 32 * 1024 * 1024
-RESTART = "Run Start again, reload Flow Local Bridge at chrome://extensions, refresh Flow and reconnect your agent."
+RESTART = "Run Start again and reconnect your agent. Extension v0.11+ reloads when idle. Older versions need one manual reload and a Flow tab refresh."
 
 
 def version():

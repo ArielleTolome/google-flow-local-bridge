@@ -44,6 +44,8 @@ async function generate(sender, id, query) {
   const target = {tabId: sender.tab.id};
   await chrome.debugger.attach(target, '1.3');
   try {
+    // Chrome's debugger banner can resize the viewport before the button hit test.
+    await new Promise(resolve => setTimeout(resolve, 350));
     const ready = await chrome.tabs.sendMessage(target.tabId, {type: 'confirm', id}, {documentId: sender.documentId});
     if (!ready) throw Error('The Flow prompt or Generate button changed.');
     await call('POST', '/ext/submitted/' + id + query, {});
@@ -55,6 +57,30 @@ async function generate(sender, id, query) {
   }
 }
 
+// Reconnect existing documents without navigating away from unfinished drafts.
+chrome.runtime.onInstalled.addListener(async ({reason}) => {
+  if (reason !== 'update') return;
+  const tabs = await chrome.tabs.query({url: ['https://flow.google.com/*', 'https://www.flowmusic.app/*']});
+  await Promise.allSettled(tabs.map(async tab => {
+    const target = {tabId: tab.id};
+    await chrome.scripting.executeScript({target, world: 'MAIN', files: ['main.js']});
+    await chrome.scripting.executeScript({target, files: ['content.js']});
+  }));
+});
+
+let reloading = false;
+async function reloadIfInstalled(version, next) {
+  if (reloading) return true;
+  if (!next || next === version) return false;
+  // A different bridge folder can be using the same loopback port.
+  const manifest = await fetch(chrome.runtime.getURL('manifest.json'), {cache: 'no-store'});
+  if ((await manifest.json()).version !== next) return false;
+  if (reloading) return true;
+  reloading = true;
+  chrome.runtime.reload();
+  return true;
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
     const host = new URL(sender.url).hostname;
@@ -63,9 +89,12 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     const site = host === 'flow.google.com' ? 'video' : 'music';
     const query = `?site=${site}&tab=${sender.tab.id}`;
     switch (msg.type) {
-      case 'poll':
-        await call('POST', '/ext/state' + query, msg.state);
+      case 'poll': {
+        const version = chrome.runtime.getManifest().version;
+        const state = await call('POST', '/ext/state' + query, {...msg.state, version});
+        if (await reloadIfInstalled(version, state.reload)) return {};
         return call('GET', '/ext/poll' + query);
+      }
       case 'frame': return {b64: toBase64(await call('GET', '/ext/frame/' + msg.id))};
       case 'download': return nextDownload(host, msg);
       case 'log': return call('POST', '/ext/log', {msg: msg.msg});

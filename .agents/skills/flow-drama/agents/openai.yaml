@@ -1,0 +1,4 @@
+interface:
+  display_name: "Flow Drama"
+  short_description: "Turn a conflict into a vertical dialogue ad"
+  default_prompt: "Use $flow-drama to plan a one-minute, two-person ad for Google Flow. Show the script, scene plan and estimated credits before generating."
