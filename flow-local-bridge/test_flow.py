@@ -154,6 +154,70 @@ class ReportingTest(QueueFixture):
 
 
 class BridgeTest(QueueFixture):
+    def test_mixed_concurrency_and_refill(self):
+        def poll():
+            self.tab("1", "test")
+            return flow.api("GET", "/ext/poll?tab=1")
+
+        def submit(jid):
+            job = poll()["job"]
+            self.assertEqual(job["id"], jid)
+            self.assertTrue(job["paced"])
+            self.assertIsNone(poll()["job"])  # One composer even with free render slots.
+            flow.api("POST", f"/ext/submitted/{jid}?tab=1", {})
+
+        videos = [dict(prompt=f"clip {i}", out=str(self.root / f"{i}.mp4"), seconds=3) for i in range(6)]
+        images = [dict(self.image, prompt=f"still {i}", out=str(self.root / f"{i}.png")) for i in range(4)]
+        ids = flow.enqueue(videos + images)
+        with patch.object(flow, "time", wraps=flow.time) as clock:
+            clock.time.return_value = 1800000000
+            for jid in ids[:5]:
+                submit(jid)
+                clock.time.return_value += 5
+                self.assertIsNone(poll()["job"])
+                clock.time.return_value += 5
+            for jid in ids[6:9]:
+                submit(jid)  # A saturated video queue does not block images.
+                clock.time.return_value += 6
+            full = poll()
+            self.assertIsNone(full["job"])
+            self.assertEqual(len(full["want"]), 8)
+            self.assertEqual(flow.diagnostics()["concurrency"]["active"], {"image": 3, "video": 5})
+            flow.settle(flow.JOBS[ids[2]], "ok", "done")
+            submit(ids[5])
+            self.assertIsNone(poll()["job"])
+            self.assertEqual(flow.JOBS[ids[9]]["status"], "queued")
+
+    def test_image_capacity_recovery_pause_and_handoff(self):
+        images = [dict(self.image, prompt=f"view {i}", out=str(self.root / f"{i}.png")) for i in range(10)]
+        images[0]["recover"] = True
+        ids = flow.enqueue(images)
+        with patch.object(flow, "time", wraps=flow.time) as clock:
+            clock.time.return_value = 1800000000
+            for jid in ids[1:9]:
+                self.tab("1", "test")
+                self.assertEqual(flow.api("GET", "/ext/poll?tab=1")["job"]["id"], jid)
+                flow.api("POST", f"/ext/submitted/{jid}?tab=1", {})
+                clock.time.return_value += 6
+            self.assertIsNone(flow.api("GET", "/ext/poll?tab=1")["job"])
+            self.assertEqual(flow.concurrency()["active"]["image"], 8)
+            flow.settle(flow.JOBS[ids[7]], "ok", "done")
+            flow.STATE["tabs"]["video"].clear()
+            self.tab("2", "test")
+            clock.time.return_value -= 1
+            self.assertIsNone(flow.api("GET", "/ext/poll?tab=2")["job"])
+            clock.time.return_value += 1
+            flow.api("POST", "/ext/state?tab=2", {"grid": True, "project": "test", "interruption": "rate limit"})
+            self.tab("2", "test")
+            self.assertIsNone(flow.api("GET", "/ext/poll?tab=2")["job"])
+            flow.api("POST", "/api/resume", {})
+            self.assertEqual(flow.api("GET", "/ext/poll?tab=2")["job"]["id"], ids[-1])
+
+    def test_history_quote_equivalence(self):
+        with self.assertRaisesRegex(ValueError, "duplicate active prompt"):
+            flow.enqueue([dict(self.image, prompt="“Cherry”"), dict(self.image, prompt='"cherry"',
+                          out=str(self.root / "other.png"))])
+
     def test_setup_guidance(self):
         health = flow.api("GET", "/api/health")
         self.assertIsNone(flow.setup_issue(health))

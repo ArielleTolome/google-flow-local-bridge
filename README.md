@@ -154,6 +154,14 @@ A request file contains a single object like `{"prompt":"A yellow mug on a blue 
 
 For a missing download, check History and active jobs first. Use `./flow collect --kind image --prompt "EXACT ORIGINAL PROMPT"` once when the result already exists and no matching job is active. Use `--kind video` for MP4s. This collects existing media without requesting a new generation.
 
+### Faster batches
+
+Ask your agent to “Queue six independent product shots with distinct prompts, use zero credits, then check each job until it finishes.” For CLI use, submit each approved job once, save its ID and then poll the IDs. Wait for any required reference, review or budget approval first. Give each prompt a distinct opening so the collector can identify results that finish out of order.
+
+From v0.15.0 the bridge allows **eight active generations total, including up to five videos**. For example, five videos and three images can overlap. Each project uses one composer to prepare requests in sequence. The queue waits at least six seconds after a submission before preparing another, and at least ten seconds between video submissions. It can collect finished work during these gaps. Extra requests wait in the queue. Recovery downloads use no generation slots.
+
+These are local scheduling choices. Google describes [variable request limits](https://support.google.com/flow/answer/16353333?hl=en), [daily image quotas](https://support.google.com/flow/answer/16729550?hl=en) and [video credit costs](https://support.google.com/flow/answer/16526234?hl=en). Your account may be throttled sooner. Check `concurrency` in `./flow status` or `./flow diagnostics`. If Flow reports a limit, let it clear and review existing jobs before resuming. Pending jobs can still consume their approved credits.
+
 ## Automatic updates
 
 **Extracted releases update automatically by default.** From v0.12.0, Start and the running queue share a daily check for the latest stable public release of [ArielleTolome/google-flow-local-bridge](https://github.com/ArielleTolome/google-flow-local-bridge/releases). This also covers queues started by CLI and MCP. A busy queue defers the check. The queue checks again after 15 minutes if busy or offline. Set `UV_OFFLINE=1` before starting the queue to stay offline.

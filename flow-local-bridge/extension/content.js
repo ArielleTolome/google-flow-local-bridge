@@ -133,7 +133,7 @@
     if (location.hostname === 'accounts.google.com') return 'Google is asking for sign-in.';
     if (deepAll('iframe[title*="recaptcha challenge" i]').some(visible)) return 'Google is asking for verification.';
     const text = document.body ? document.body.innerText : '';
-    if (/you.re requesting generations too quickly|too many requests|rate limit exceeded|verify (?:that )?you(?:.re| are) (?:a )?human|unusual activity/i.test(text))
+    if (/requesting generations too quickly|too many (?:concurrent |simultaneous )?(?:requests|generations)|concurrent generation limit|rate limit exceeded|verify (?:that )?you(?:.re| are) (?:a )?human|unusual activity/i.test(text))
       return 'Flow reported a rate limit, a verification or unusual activity.';
     return null;
   }
@@ -395,9 +395,11 @@
   // when only one job starts that way (History still cut short); null when none or several match.
   function matchWant(h, want) {
     if (!h) return null;
-    const whole = want.filter(x => h.includes(norm(x.prompt)));
+    // A batch can contain both "Shot 1" and "Shot 10".
+    const whole = want.filter(x => (' ' + h + ' ').includes(' ' + norm(x.prompt) + ' '));
     if (whole.length === 1) return whole[0];
-    const head = want.filter(x => h.includes(norm(x.prompt).slice(0, 120)));
+    if (whole.length) return null;
+    const head = want.filter(x => norm(x.prompt).length > 120 && h.includes(norm(x.prompt).slice(0, 120)));
     return head.length === 1 ? head[0] : null;
   }
 
@@ -560,9 +562,7 @@
   }
 
   // ---- The generator: frame, settings, prompt, Generate (never opens a clip) ------------------------------------
-  // Never two Generates in quick succession: at least GAP_MIN between them plus a random 0-GAP_JITTER, so the tab
-  // does not fire prompts at machine pace.
-  const GAP_MIN = 20000, GAP_JITTER = 15000;
+  // Older queues lack shared pacing. Retain their local delay until the queue is updated.
   let nextSubmitAt = 0;
 
   const disabled = button => button.disabled || button.getAttribute('aria-disabled') === 'true';
@@ -609,8 +609,7 @@
     try {
       log(`job ${job.id.slice(0, 8)}: start (${job.kind})`);
       if (!inGrid() || projectId() !== job.project) throw Error('Open the assigned project in All media.');
-      const wait = nextSubmitAt - Date.now();
-      if (wait > 0) await sleep(wait);
+      if (!job.paced && nextSubmitAt > Date.now()) await sleep(nextSubmitAt - Date.now());
       if (projectId() !== job.project || !inGrid()) throw Error('The active project changed.');
       const {credits} = await prepare(job, draft);
       log(`job ${job.id.slice(0, 8)}: ready, quote ${credits} credits`);
@@ -624,8 +623,12 @@
       stage = 'confirm';
       await send({type: 'generate', id: job.id});
       stage = 'accept';
-      nextSubmitAt = Date.now() + GAP_MIN + Math.random() * GAP_JITTER;
-      await waitFor(() => editor()?.innerText.trim() === '' || one('button', 'Stop'), 15000, 'Flow to accept the prompt');
+      nextSubmitAt = Date.now() + 20000 + Math.random() * 15000;
+      await waitFor(() => {
+        const warning = interruption();
+        if (warning) throw Object.assign(Error(warning), {pause: true});
+        return editor()?.innerText.trim() === '' || one('button', 'Stop');
+      }, 15000, 'Flow to accept the prompt');
     } catch (e) {
       const detail = String(e.message || e).split('\n')[0];
       log(`job ${job.id.slice(0, 8)}: ${detail}`);

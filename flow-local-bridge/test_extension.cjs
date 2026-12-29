@@ -219,3 +219,39 @@ test('only the same unedited bridge draft is cleared after an explicit pre-click
     assert.equal(result.status, mode === 'uncertain' ? 'needs_review' : 'failed');
   }
 });
+
+test('overlapping renders match distinct History prompts even when results arrive out of order', () => {
+  const source = fs.readFileSync(__dirname + '/extension/content.js', 'utf8');
+  const match = vm.runInNewContext(source.slice(source.indexOf('const norm ='), source.indexOf('function thumbnail(')) +
+    '(h, jobs) => matchWant(norm(h), jobs)');
+  const one = {prompt: 'Shot 1'}, ten = {prompt: 'Shot 10'};
+  assert.equal(match('History\nShot 10\nModel', [one, ten]), ten);
+  assert.equal(match('History\nShot 10\nModel', [one]), null);
+  assert.equal(match('History\nShot 1\nModel', [one]), one);
+  const common = 'a'.repeat(120);
+  const similar = [{prompt: common + ' red'}, {prompt: common + ' blue'}];
+  assert.equal(match(common + '…', similar), null);
+  assert.equal(match(common + ' blue', similar), similar[1]);
+});
+
+test('shared pacing skips the old tab delay and a limit after the click pauses without retry', async () => {
+  const source = fs.readFileSync(__dirname + '/extension/content.js', 'utf8');
+  const input = {innerText: 'demo'};
+  const calls = [];
+  const context = {
+    location: {hostname: 'flow.google.com'}, document: {body: {innerText: ''}}, deepAll: () => [], visible: () => true,
+    log() {}, inGrid: () => true, projectId: () => 'a', ensureBaseline() {}, startButton: () => ({focus() {}}),
+    editor: () => input, prepare: async () => ({credits: 0}), waitFor: async get => get(),
+    sleep: async () => calls.push('wait'),
+    send: async msg => {
+      calls.push(msg.type);
+      if (msg.type === 'generate') context.document.body.innerText = 'Too many concurrent generations';
+      else { assert.equal(msg.result.status, 'needs_review'); assert.ok(msg.result.pause); }
+    },
+  };
+  vm.runInNewContext(source.slice(source.indexOf('function interruption('), source.indexOf('async function selectRadio(')) +
+    source.slice(source.indexOf('async function run(job)'), source.indexOf('// ---- Flow Music')) +
+    'let nextSubmitAt = Date.now() + 30000;', context);
+  await context.run({id: 'test', prompt: 'demo', project: 'a', paced: true});
+  assert.deepEqual(calls, ['generate', 'result']);
+});

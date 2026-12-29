@@ -39,6 +39,18 @@ class AgentTest(QueueFixture):
         self.assertIn("host limit", refused.stderr)
         self.assertNotIn("Traceback", refused.stderr)
 
+    def test_queue_while_composer_busy(self):
+        first = bridge.flow_image("first")
+        flow.api("GET", "/ext/poll?tab=1")
+        flow.api("POST", "/ext/state?tab=1", {"project": "test", "grid": True, "busy": True})
+        self.assertEqual(bridge.flow_status()["concurrency"]["active"]["image"], 1)
+        second = bridge.flow_video("second", 3)
+        self.assertEqual(flow.ORDER, [first["job_id"], second["job_id"]])
+        flow.api("POST", "/api/pause", {})
+        with self.assertRaisesRegex(bridge.ToolError, "paused"):
+            bridge.flow_image("third")
+        self.assertEqual(len(flow.ORDER), 2)
+
     def test_flow_cli(self):
         def run(*args):
             return flow_cli.main(args, bridge.run_tool)

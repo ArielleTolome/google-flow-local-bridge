@@ -28,7 +28,12 @@ import flow_reports as reports
 
 PORT = 18961
 OMNI_DEFAULT_RESOLUTION = "360p"
-MAX_RENDERING = 4  # video jobs generating on Flow at once (Generates stay 20-35 s apart; see the docstring)
+# Local scheduling limits. Flow can throttle earlier, especially on zero-credit models.
+MAX_RENDERING = 8
+MAX_VIDEOS = 5
+MIN_GAP = 6
+VIDEO_GAP = 10
+PROMPT_QUOTES = str.maketrans("“”„«»‘’", '"'*5 + "'"*2)
 PENDING_MAX = 30 * 60  # a submitted clip no finished video matched in this long is reported needs_review ...
 LATE_MAX = 3 * 3600  # ... and still saved to its out if its video turns up this long after its Generate
 RECOVER_MAX = 10 * 60  # `collect`: how long the collector looks for an already-made video
@@ -164,6 +169,38 @@ def job_counts():
             for status in ("queued", "running", "submitted", "ok", "failed", "needs_review")}
 
 
+def concurrency():
+    active = {"image": 0, "video": 0}
+    for j in JOBS.values():
+        if j["site"] == "video" and not j.get("recover") and j["status"] in ("running", "submitted"):
+            active[j["spec"]["kind"]] += 1
+    return {"active": active, "total_limit": MAX_RENDERING, "video_limit": MAX_VIDEOS,
+            "min_gap_s": MIN_GAP, "video_gap_s": VIDEO_GAP}
+
+
+def next_job(mine, site, project, now):
+    # One composer at a time. While waiting for a slot the same tab can collect completed jobs.
+    if any(j["status"] == "running" for j in mine):
+        return None
+    queued = (j for j in mine if j["status"] == "queued" and j.get("project") == project)
+    if site == "music":
+        return None if any(j["status"] == "submitted" for j in mine) else next(queued, None)
+    active = concurrency()["active"]
+    if sum(active.values()) >= MAX_RENDERING:
+        return None
+    video_full = active["video"] >= MAX_VIDEOS
+    # Persisted submission times cover restarts, tab handoffs and already finished jobs.
+    for j in mine:
+        if "at" not in j or j.get("recover"):
+            continue
+        age = now - j["at"]
+        if age < MIN_GAP:
+            return None
+        if j["spec"]["kind"] == "video" and age < VIDEO_GAP:
+            video_full = True
+    return next((j for j in queued if not video_full or j["spec"]["kind"] == "image"), None)
+
+
 def diagnostics():
     """Allowlisted support snapshot. Never export arbitrary page text, paths, prompts or raw log lines."""
     now = time.time()
@@ -199,7 +236,7 @@ def diagnostics():
             "last_check_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(last_check.stat().st_mtime))
                               if last_check.is_file() else None,
             "captured_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
-            "tabs": tabs, "recent": recent, "counts": job_counts()}
+            "tabs": tabs, "recent": recent, "counts": job_counts(), "concurrency": concurrency()}
 
 
 def public(job):
@@ -646,7 +683,8 @@ def enqueue(specs):
             raise ValueError("duplicate output path")
         outs.add(j["out"])
         if j["site"] == "video":
-            key = " ".join(j["spec"]["prompt"].lower().split())
+            # Use the same quote and whitespace normalization as the History collector.
+            key = " ".join(j["spec"]["prompt"].lower().split()).translate(PROMPT_QUOTES)
             if key in prompts:
                 raise ValueError("duplicate active prompt")
             prompts.add(key)
@@ -721,15 +759,8 @@ class Handler(BaseHTTPRequestHandler):
                     cmd = None
                 job = None
                 mine = [JOBS[i] for i in ORDER if JOBS[i]["site"] == site]
-                # one job being prepared at a time; video: up to MAX_RENDERING generating at once (the tab spaces
-                # its Generates itself), music: one at a time
-                limit = MAX_RENDERING if site == "video" else 1
-                generating = sum(j["status"] == "running" or (j["status"] == "submitted" and not j.get("recover"))
-                                 for j in mine)
-                if not cmd and role in ("both", "generator") and not STATE["paused"] and \
-                        STATE["tabs"][site].get(tab, {}).get("ready") and \
-                        not any(j["status"] == "running" for j in mine) and generating < limit:
-                    job = next((j for j in mine if j["status"] == "queued" and j.get("project") == project), None)
+                if not cmd and role in ("both", "generator") and not STATE["paused"] and state.get("ready"):
+                    job = next_job(mine, site, project, now)
                     if job and job["spec"]["kind"] == "image" and job["spec"].get("model") and not state.get("imageModel"):
                         settle(job, "failed", "Reload the updated extension and refresh Flow to choose an image model.")
                         save_queue()
@@ -742,7 +773,7 @@ class Handler(BaseHTTPRequestHandler):
                          "deep": bool(j.get("late") or j.get("recover"))}
                         for j in mine if awaiting(j, now) and j.get("project") == project] if role in ("both", "collector") else []
                 return self.reply({"cmd": cmd, "role": role, "want": want,
-                                   "job": job and {"id": job["id"], "project": project, **job["spec"]}})
+                                   "job": job and {"id": job["id"], "project": project, "paced": True, **job["spec"]}})
             if p.startswith("/ext/frame/"):
                 job = JOBS.get(p.rsplit("/", 1)[1])
                 if not job:
@@ -770,7 +801,7 @@ class Handler(BaseHTTPRequestHandler):
                                    "closes_in": round(max(0.0, IDLE_CLOSE - (now - max(WATCH["busy_at"],
                                                                                       WATCH["chrome_since"]))))
                                    if WATCH["chrome_since"] else None,
-                                   "counts": job_counts(),
+                                   "counts": job_counts(), "concurrency": concurrency(),
                                    "active": [{"status": j["status"], "site": j["site"], "out": Path(j["out"]).name,
                                                "age": round(now - j.get("at", now))} for j in active],
                                    "jobs": [public(JOBS[i]) for i in ORDER if JOBS[i]["status"] not in ("ok",)][-10:],
@@ -1108,7 +1139,7 @@ def read_health(any_site=False):
     return health
 
 
-def setup_issue(health):
+def setup_issue(health, *, allow_queue=False):
     """Return the next setup step, or None when the current project is ready."""
     if health["paused"]:
         return f"Queue paused ({health['paused']}). Review pending jobs and follow Recovery in README.md."
@@ -1129,6 +1160,8 @@ def setup_issue(health):
             if t.get("interruption"):
                 return t["interruption"]
             if t.get("busy"):
+                if allow_queue and any(j["site"] == "video" for j in health.get("active", [])):
+                    return None
                 return "The bridge is already working. Wait for it to finish and check again."
             if t.get("issue") in TAB_ISSUES:
                 return TAB_ISSUES[t["issue"]]
