@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -94,6 +95,30 @@ class AgentTest(QueueFixture):
             flow_setup.connect("antigravity")
             self.assertEqual(run.call_count, 1)
             self.assertEqual(run.call_args.args[0], ["antigravity", "mcp", "list"])
+
+    def test_update_command(self):
+        with patch("flow_update.update", return_value={"available": False}) as update:
+            flow_cli.main(["google", "flow", "update", "--check"], bridge.run_tool)
+            update.assert_called_once_with(check=True, auto=None)
+            with self.assertRaisesRegex(ValueError, "Usage"):
+                flow_cli.main(["google", "image"], bridge.run_tool)
+        root = self.root / "Flow Bridge"
+        root.mkdir()
+        windows = os.name == "nt"
+        folder = root / (".flow/bin" if windows else ".local/bin")
+        script = root / ("flow.cmd" if windows else "flow")
+        script.write_text("@echo %*\n" if windows else 'echo "$@"\n')
+        with patch.object(flow, "HERE", root), patch.object(Path, "home", return_value=root), \
+                patch.dict(os.environ, PATH=str(folder) + os.pathsep + os.environ["PATH"]):
+            with patch("shutil.which", return_value=None):
+                flow_setup.install_update_command()
+            command = Path(shutil.which("google"))
+            self.assertEqual(command.parent, folder)
+            args = [str(command), "flow", "update", "--auto", "off"]
+            self.assertEqual(subprocess.check_output(args, cwd=self.root, text=True).strip(), "google flow update --auto off")
+            command.write_text("keep")
+            flow_setup.install_update_command()
+            self.assertEqual(command.read_text(), "keep")
 
     def test_protocol(self):
         async def run():

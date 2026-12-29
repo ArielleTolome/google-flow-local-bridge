@@ -1,6 +1,7 @@
 """Interactive setup for the release installer and 'flow setup'."""
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -65,6 +66,42 @@ def show_folder():
         print("Open the folder above in your file manager.")
 
 
+def install_update_command():
+    windows = os.name == "nt"
+    folder = flow.HERE / ".flow/bin" if windows else Path.home() / ".local/bin"
+    command = folder / ("google.cmd" if windows else "google")
+    existing = shutil.which("google")
+    if existing and Path(existing) != command:
+        print("Keeping the existing google command. Use the bridge folder's flow update instead.")
+        return
+    script = ('@"%~dp0..\\..\\flow.cmd" google %*\n' if windows else
+              f'#!/bin/sh\nexec sh {shlex.quote(str(flow.HERE / "flow"))} google "$@"\n')
+    folder.mkdir(parents=True, exist_ok=True)
+    if command.is_symlink() or (command.exists() and command.read_bytes() != script.encode()):
+        print(f"Keeping {command}. Run flow update inside the bridge folder.")
+        return
+    if not command.exists():
+        with command.open("xb") as output:
+            output.write(script.encode())
+        command.chmod(0o755)
+    if not existing and str(folder) not in os.get_exec_path():
+        if windows:
+            subprocess.run(["powershell.exe", "-NoProfile", "-Command",
+                            "$ErrorActionPreference='Stop'; $p=[Environment]::GetEnvironmentVariable('Path','User'); "
+                            "if ($p -split ';' -notcontains $env:FLOW_BIN) { "
+                            "[Environment]::SetEnvironmentVariable('Path',($p+';'+$env:FLOW_BIN).Trim(';'),'User') }"],
+                           env={**os.environ, "FLOW_BIN": str(folder)}, check=True)
+        else:
+            shell = Path(os.environ.get("SHELL", "")).name
+            profile = Path.home() / {"zsh": ".zshrc", "bash": ".bashrc"}.get(shell, ".profile")
+            line = 'export PATH="$PATH:$HOME/.local/bin"'
+            if not profile.exists() or line not in profile.read_text().splitlines():
+                with profile.open("a") as output:
+                    output.write(f"\n{line}\n")
+            print(f"Added {folder} to PATH in {profile}.")
+    print("In a new terminal, run google flow update or google flow update --check.")
+
+
 def run():
     print(f"\nInstalled in {flow.HERE}")
     print("Checking the local queue. Setup never generates media or spends credits.")
@@ -73,6 +110,11 @@ def run():
     health = flow.api("GET", "/api/health")
     issue = flow.setup_issue(health)
     interactive = sys.stdin.isatty() and sys.stdout.isatty()
+    if interactive or flow.RELEASE.is_file():
+        try:
+            install_update_command()
+        except (OSError, UnicodeError, subprocess.SubprocessError) as exc:
+            print(f"Could not add google flow update ({exc}). Run flow update in the bridge folder.")
     if interactive and not health["paused"] and not health["tabs"]["video"]:
         print("\n1. In Chrome, open chrome://extensions and turn on Developer mode.")
         print("   Choose Load unpacked and select the extension folder below. Review its permissions.")

@@ -179,6 +179,14 @@ These are local scheduling choices. Google describes [variable request limits](h
 
 ## Automatic updates
 
+After setup, open a new terminal or PowerShell window in any folder and run
+
+```sh
+google flow update
+```
+
+Use `google flow update --check` to see the installed and latest versions without installing. If you already have the bridge, run `./flow setup` (Windows `.\flow.cmd setup`) once after upgrading to a release that includes the shortcut. Setup adds the command to your user PATH if needed and preserves any existing `google` command. If the name is taken, use the folder commands below.
+
 **Extracted releases update automatically by default.** From v0.12.0, Start and the running queue share a daily check for the latest stable public release of [ArielleTolome/google-flow-local-bridge](https://github.com/ArielleTolome/google-flow-local-bridge/releases). This also covers queues started by CLI and MCP. A busy queue defers the check. The queue checks again after 15 minutes if busy or offline. Set `UV_OFFLINE=1` before starting the queue to stay offline.
 
 The updater verifies the ZIP against GitHub’s SHA-256 asset digest, checks the file inventory and replaces managed files only when idle. The queue restarts itself after installation. No system scheduler or GitHub token is needed. Updates never submit Flow jobs.
@@ -195,7 +203,9 @@ Use `.\flow.cmd` in Windows PowerShell. The updater skips busy queues and refuse
 
 **Automatic extension reload starts with v0.11.0.** Leave Developer mode enabled. Reconnect long-running MCP clients to load new tools. Queues older than v0.12.0 need Start once after upgrading. When the new queue is running, the extension checks the version in its own folder on an idle poll. If it matches the new queue, Chrome reloads the extension and the bridge reconnects open Flow and Flow Music tabs without navigating away from a draft. No new sites are granted. A ZIP with only documentation changes needs no extension reload. Changes to the page’s file picker hook take effect on the next page load.
 
-**Upgrading from an older version?** Versions before v0.10.1 need the [current ZIP](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/flow-local-bridge.zip) once. Finish jobs, stop the old queue and keep your previous outputs. For extensions older than v0.11.0, reload Flow Local Bridge once at `chrome://extensions`, review the new scripting permission and refresh the Flow tab after saving drafts. Use these same steps if Chrome disables a permission, you loaded another folder or the tab does not reconnect. Git checkouts use Git for updates.
+**Upgrading from an older version?** Versions before v0.10.1 need the [current ZIP](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/flow-local-bridge.zip) once. Finish jobs, stop the old queue and keep your previous outputs. For extensions older than v0.11.0, reload Flow Local Bridge once at `chrome://extensions`, review the new scripting permission and refresh the Flow tab after saving drafts. Use these same steps if Chrome disables a permission, you loaded another folder or the tab does not reconnect.
+
+**Source checkouts** update only on request. The command fetches the public release tag and fast-forwards a clean `main` branch when the queue is idle. It stops if the branch has diverged or you have local edits. The `--auto` setting applies only to extracted releases.
 
 ## First image
 

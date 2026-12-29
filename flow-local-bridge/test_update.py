@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import subprocess
 import zipfile
 from unittest.mock import patch
 
@@ -71,6 +72,47 @@ class UpdateTest(QueueFixture):
         with self.assertRaisesRegex(ValueError, "path"):
             updates.unpack(data, "sha256:" + updates.digest(data), self.new)
         self.assertFalse((self.root / "escape").exists())
+
+    def test_checkout_fast_forward(self):
+        repo = self.root.resolve() / "repo"
+        root = repo / "flow-local-bridge"
+        folder = root / ".flow"
+        folder.mkdir(parents=True)
+        manifest = root / "extension/manifest.json"
+        manifest.parent.mkdir()
+
+        def git(*args):
+            subprocess.run(["git", *args], cwd=repo, capture_output=True, check=True)
+
+        git("init", "-b", "main")
+        git("config", "user.name", "Test")
+        git("config", "user.email", "test@example.invalid")
+        git("config", "commit.gpgsign", "false")
+        git("config", f"url.{repo.as_uri()}.insteadOf", f"https://github.com/{updates.REPO}.git")
+        (repo / ".gitignore").write_text(".flow/\n")
+        manifest.write_bytes(self.files["extension/manifest.json"])
+        git("add", ".")
+        git("commit", "-m", "initial")
+        git("checkout", "-b", "release")
+        (root / "new").write_text("installed")
+        git("add", ".")
+        git("commit", "-m", "release")
+        git("tag", self.new)
+        git("checkout", "main")
+        with patch.multiple(flow, HERE=root, EXT=manifest.parent, RELEASE=root / "bridge-release.json",
+                            UPDATE_LOCK=folder / "updating", GIT_RELEASE=folder / "git-release",
+                            STARTED_GIT_RELEASE=None, STARTED_RELEASE=None):
+            current = updates.version()
+            edited = b'{"version":"0.10.0","name":"local edit"}'
+            manifest.write_bytes(edited)
+            with self.assertRaisesRegex(ValueError, "clean main"):
+                updates.install(self.files, current, self.new)
+            self.assertEqual(manifest.read_bytes(), edited)
+            manifest.write_bytes(self.files["extension/manifest.json"])
+            updates.install(self.files, current, self.new)
+            self.assertTrue(flow.release_changed())
+            self.assertTrue((root / "new").is_file())
+            self.assertEqual(updates.version(), self.new)
 
     def test_busy_and_local_changes(self):
         flow.UPDATE_LOCK.mkdir()

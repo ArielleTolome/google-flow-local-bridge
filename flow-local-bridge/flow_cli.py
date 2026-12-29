@@ -11,7 +11,13 @@ import flow_update
 
 
 def main(argv, run_tool):
-    parser = argparse.ArgumentParser(prog="flow", description="Google Flow Local Bridge • results are JSON")
+    shortcut = argv[:1] == ["google"]
+    if shortcut:
+        if argv[1:3] != ["flow", "update"]:
+            raise ValueError("Usage: google flow update [--check | --auto on|off]")
+        argv = argv[2:]
+    parser = argparse.ArgumentParser(prog="google flow" if shortcut else "flow",
+                                     description="Google Flow Local Bridge • results are JSON")
     parser.add_argument("--version", action="version", version=flow_update.version())
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("setup", help="connect Chrome and your AI agents interactively")

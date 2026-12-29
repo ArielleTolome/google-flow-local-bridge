@@ -46,6 +46,8 @@ EXT_VERSION = reports.VERSION
 RELEASE = HERE / "bridge-release.json"
 UPDATE_LOCK = HERE / ".flow" / "updating"
 STARTED_RELEASE = RELEASE.read_bytes() if RELEASE.is_file() else None
+GIT_RELEASE = HERE / ".flow" / "git-release"
+STARTED_GIT_RELEASE = GIT_RELEASE.read_bytes() if GIT_RELEASE.is_file() else None
 LOCK = threading.Lock()
 JOBS, ORDER = {}, []
 SITES = ("video", "music")  # flow.google.com (Flow video) and www.flowmusic.app (Flow Music); a tab polls as its site
@@ -700,7 +702,9 @@ def make_job(spec, project):
 
 
 def release_changed():
-    return STARTED_RELEASE is not None and RELEASE.read_bytes() != STARTED_RELEASE
+    if STARTED_RELEASE is not None:
+        return RELEASE.read_bytes() != STARTED_RELEASE
+    return GIT_RELEASE.is_file() and GIT_RELEASE.read_bytes() != STARTED_GIT_RELEASE
 
 
 def enqueue(specs):

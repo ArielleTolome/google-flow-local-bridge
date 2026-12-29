@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import stat
+import subprocess
 import sys
 import time
 import urllib.error
@@ -25,7 +26,12 @@ RESTART = "Reconnect long-running MCP clients to use new tools. Extension v0.11+
 def version():
     if flow.RELEASE.is_file():
         return json.loads(flow.RELEASE.read_bytes())["tag"]
-    return "v" + json.loads((flow.EXT / "manifest.json").read_bytes())["version"]
+    base = "v" + json.loads((flow.EXT / "manifest.json").read_bytes())["version"]
+    if flow.GIT_RELEASE.is_file():
+        tag = flow.GIT_RELEASE.read_text().strip()
+        if tag.startswith(base + "+build."):
+            return tag
+    return base
 
 
 def order(tag):
@@ -104,10 +110,31 @@ def idle():
     return True
 
 
+def update_checkout(files, tag):
+    def git(*args):
+        result = subprocess.run(["git", *args], cwd=flow.HERE.parent, capture_output=True)
+        if result.returncode:
+            raise ValueError(f"Git {args[0]} failed. Check the checkout and network before retrying.")
+        return result.stdout
+
+    if git("branch", "--show-current").strip() != b"main" or git("status", "--porcelain"):
+        raise ValueError("Updates require a clean main branch. Save local changes first.")
+    git("fetch", "--no-tags", f"https://github.com/{REPO}.git", f"refs/tags/{tag}")
+    commit = git("rev-parse", "FETCH_HEAD^{commit}").decode().strip()
+    if git("show", f"{commit}:flow-local-bridge/extension/manifest.json") != files["extension/manifest.json"]:
+        raise ValueError("Git tag does not match the verified release manifest.")
+    git("merge-base", "--is-ancestor", "HEAD", commit)
+    git("merge", "--ff-only", "--no-overwrite-ignore", commit)
+    flow.GIT_RELEASE.write_text(tag)
+
+
 def install(files, current, tag):
     root = flow.HERE
-    if not flow.RELEASE.is_file() or (root / ".git").exists() or (root.parent / ".git").exists():
-        raise ValueError("Only extracted releases can update in place. Update source checkouts with Git.")
+    checkout = (root.parent / ".git").exists()
+    if (root / ".git").exists() or (checkout and (root.name != "flow-local-bridge" or flow.RELEASE.exists())):
+        raise ValueError("Cannot update an extracted installation inside Git.")
+    if not checkout and not flow.RELEASE.is_file():
+        raise ValueError("Update requires an extracted release or the bridge source checkout.")
     flow.UPDATE_LOCK.parent.mkdir(exist_ok=True)
     if flow.UPDATE_LOCK.parent.resolve() != flow.UPDATE_LOCK.parent:
         raise ValueError("The update folder cannot be a symbolic link")
@@ -119,6 +146,10 @@ def install(files, current, tag):
     try:
         if not idle():
             raise ValueError("Jobs are active. Finish them before updating.")
+        if checkout:
+            if version() != current or order(tag) <= order(current):
+                raise ValueError("Checkout changed. Check again.")
+            return update_checkout(files, tag)
         old = json.loads(flow.RELEASE.read_bytes())
         if old["tag"] != current or order(tag) <= order(current):
             raise ValueError("Installation changed. Check again.")
