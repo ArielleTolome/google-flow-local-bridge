@@ -255,12 +255,13 @@ def wake_tabs(site):
 FFMPEG = (shutil.which("ffmpeg")
           or ("/opt/homebrew/bin/ffmpeg" if Path("/opt/homebrew/bin/ffmpeg").is_file()
               else "/usr/local/bin/ffmpeg" if Path("/usr/local/bin/ffmpeg").is_file() else "ffmpeg"))
+try:
+    from imageio_ffmpeg import get_ffmpeg_exe
+    BUNDLED_FFMPEG = get_ffmpeg_exe()
+except (ImportError, RuntimeError):
+    BUNDLED_FFMPEG = FFMPEG  # Standalone CLI with system FFmpeg.
 if FFMPEG == "ffmpeg":
-    try:
-        from imageio_ffmpeg import get_ffmpeg_exe
-        FFMPEG = get_ffmpeg_exe()
-    except (ImportError, RuntimeError):
-        pass  # The standalone CLI also works with a system FFmpeg.
+    FFMPEG = BUNDLED_FFMPEG
 MATCH_OK = 0.85  # a clip's opening frame must match its start image at least this well (right clips: 0.93-1.00)
 PRINTS = {}  # start image -> (mtime, print): start images do not change while their jobs wait
 
@@ -425,9 +426,13 @@ def save_media(src, dst, image=False, crop_to=None):
                 w, h = w // divisor, h // divisor
                 scale = f"floor(min(iw/{w},ih/{h}))"
                 filters = ["-vf", f"format=rgba,crop='{w}*{scale}':'{h}*{scale}':exact=1,setsar=1"]
-            result = subprocess.run([FFMPEG, "-v", "error", "-xerror", "-i", str(src), "-frames:v", "1",
+            # Some system FFmpeg builds can read WebP but cannot encode it.
+            encoder = BUNDLED_FFMPEG if dst.suffix.lower() == ".webp" else FFMPEG
+            result = subprocess.run([encoder, "-v", "error", "-xerror", "-i", str(src), "-frames:v", "1",
                                      *filters, "-update", "1", str(tmp)], capture_output=True)
             if result.returncode or not tmp.exists():
+                if b"Encoder not found" in result.stderr:
+                    raise ValueError(f"FFmpeg cannot encode {dst.suffix}. Recover from History as PNG.")
                 if crop_to:
                     raise ValueError(f"could not crop to {crop_to} at source size. Recover the original from Flow History")
                 raise ValueError("could not decode or convert the downloaded image")

@@ -72,6 +72,14 @@ class AgentTest(QueueFixture):
         self.assertEqual(flow.JOBS[result["job_id"]]["crop_to"], "191:100")
         self.assertNotIn("crop_to", job)
 
+    def test_webp_with_bundled_encoder(self):
+        src, dst = self.root / "source.png", self.root / "crop.webp"
+        subprocess.run([flow.BUNDLED_FFMPEG, "-v", "error", "-f", "lavfi", "-i", "color=blue:s=64x64",
+                        "-frames:v", "1", "-update", "1", str(src)], check=True)
+        with patch.object(flow, "FFMPEG", "no-system-encoder"):
+            flow.save_media(src, dst, image=True, crop_to="4:5")
+        self.assertEqual(flow.image_format(dst), ".webp")
+
     def test_veo(self):
         spec = dict(prompt="portrait", seconds=8, aspect="9:16", model="veo-3.1-lite-low")
         for bad in ({"seconds": 5}, {"resolution": "720p"}, {"aspect": "1:1"}, {"model": "veo"}):
