@@ -128,6 +128,15 @@
     return el;
   }
   const editor = () => deepAll('[contenteditable="true"]', composer() || document).find(visible);
+  const mediaButton = () => one('button', /^All media$/i);
+  const needsMedia = button => button?.getAttribute('aria-pressed') === 'false';
+
+  function selectMedia(project) {
+    if (busy || project !== projectId() || !inGrid() || interruption() || editor()?.innerText.trim() ||
+        one('button', 'Image ingredient') || deepAll('dialog[open],[role=dialog],[aria-modal=true]').some(visible)) return;
+    const button = mediaButton();
+    if (needsMedia(button) && !disabled(button)) click(button);
+  }
 
   function interruption() {
     if (location.hostname === 'accounts.google.com') return 'Google is asking for sign-in.';
@@ -748,8 +757,9 @@
     if (SITE === 'music') state.ready = musicReady();
     else if (state.grid) {
       const button = startButton(), input = editor();
-      if (!button || !input) state.issue = 'composer_missing';
-      else if (input.innerText.trim() || one('button', 'Image ingredient')) state.issue = 'draft';
+      if (input?.innerText.trim() || one('button', 'Image ingredient')) state.issue = 'draft';
+      else if (needsMedia(mediaButton())) state.issue = 'all_media';
+      else if (!button || !input) state.issue = 'composer_missing';
       // An empty prompt normally disables Generate. Check it again once the prompt is filled.
       else if (!disabled(button)) state.issue = targetPoint(button).error;
       state.ready = !state.issue;
@@ -760,7 +770,9 @@
   (async function loop() {
     while (alive) {
       try {
-        const r = await send({type: 'poll', state: tabState()});
+        const state = tabState();
+        const r = await send({type: 'poll', state});
+        if (r?.cmd === 'all-media') { selectMedia(state.project); await sleep(500); continue; }
         if (r && r.cmd === 'probe') await send({type: 'probe', dump: probe()});
         if (r && r.cmd === 'quotes' && !busy) {  // Flow's quote per length for a 9:16 360p x1 Omni Flash video; spends nothing
           busy = true;

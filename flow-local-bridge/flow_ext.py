@@ -157,6 +157,7 @@ def sweep(now):
 
 
 TAB_ISSUES = {
+    "all_media": "Select All media in the Flow sidebar, then check again.",
     "draft": "Save or clear the existing Flow prompt and attached media, then check again.",
     "composer_missing": "Open All media and wait for the Flow prompt and Generate button.",
     "occluded": "Close the menu or dialog covering Generate in Flow.",
@@ -230,6 +231,7 @@ def diagnostics():
         recent.append(item)
     last_check = HERE / ".flow" / "update-check"
     return {"bridge": EXT_VERSION, "platform": sys.platform, "paused": bool(STATE["paused"]),
+            "project_startup": bool(project_id(last_url("startup"))), "opening_project": bool(pending_project()),
             "github_reports": reports.status(),
             "auto_update": STARTED_RELEASE is not None and not (HERE / ".flow" / "no-auto-update").exists()
                            and os.environ.get("UV_OFFLINE") != "1",
@@ -274,9 +276,9 @@ def chrome_running():
 
 def last_url(site):
     try:
-        return json.loads(LAST_URLS.read_text()).get(site) or DEFAULT_URLS[site]
-    except (OSError, ValueError):
-        return DEFAULT_URLS[site]
+        return json.loads(LAST_URLS.read_text()).get(site) or DEFAULT_URLS.get(site)
+    except (OSError, ValueError, AttributeError):
+        return DEFAULT_URLS.get(site)
 
 
 def remember_url(site, url):
@@ -284,8 +286,50 @@ def remember_url(site, url):
         urls = json.loads(LAST_URLS.read_text())
     except (OSError, ValueError):
         urls = {}
+    if not isinstance(urls, dict):
+        urls = {}
     if urls.get(site) != url:
-        LAST_URLS.write_text(json.dumps({**urls, site: url}, indent=1) + "\n")
+        tmp = LAST_URLS.with_suffix(".tmp")
+        tmp.write_text(json.dumps({**urls, site: url}, indent=1) + "\n")
+        tmp.replace(LAST_URLS)
+
+
+def project_id(url):
+    if isinstance(url, str):
+        match = re.fullmatch(r"https://flow\.google\.com/project/([\w-]{1,128})/?(?:[?#].*)?", url, re.ASCII)
+        if match:
+            return match[1]
+
+
+def project_start(mode):
+    """The configured project stays pinned even when a different project is visited."""
+    project = project_id(last_url("startup"))
+    if mode == "off":
+        remember_url("startup", None)
+        WATCH.pop("launch", None)
+        return {"enabled": False}
+    if mode not in ("start", "status"):
+        if mode == "on":
+            projects = {t["project"] for _, t in live_tabs("video") if t.get("project")}
+            if len(projects) > 1:
+                raise ValueError("Open only one project or supply the exact project URL.")
+            mode = DEFAULT_URLS["video"] + "project/" + projects.pop() if projects else last_url("video")
+        project = project_id(mode)
+        if not project:
+            raise ValueError("Open a Flow project first or supply its https://flow.google.com/project/... URL.")
+        remember_url("startup", DEFAULT_URLS["video"] + "project/" + project)
+        WATCH.pop("launch", None)
+    if project and mode == "start" and not STATE["paused"]:
+        current = WATCH.get("launch", {})
+        if current.get("project") != project or current["until"] < time.monotonic():
+            WATCH["launch"] = {"project": project, "until": time.monotonic() + 120}
+    return {"enabled": bool(project)}
+
+
+def pending_project():
+    launch = WATCH.get("launch")
+    if launch and not STATE["paused"] and launch["until"] >= time.monotonic():
+        return launch["project"]
 
 
 def _find_chrome_win_or_linux():
@@ -668,6 +712,9 @@ def enqueue(specs):
     project = next(iter(projects)) if len(projects) == 1 else None
     jobs = [make_job(spec, project) for spec in specs]
     if any(j["site"] == "video" for j in jobs):
+        pinned = project_id(last_url("startup"))
+        if pinned and pinned != project:
+            raise ValueError("Open the saved Flow project or run flow project off before switching.")
         if any(j["site"] == "video" and j.get("project") != project and
                (j["status"] in ("queued", "running") or awaiting(j, time.time())) for j in JOBS.values()):
             raise ValueError("finish or cancel jobs in the previous project before switching")
@@ -757,6 +804,13 @@ class Handler(BaseHTTPRequestHandler):
                     STATE["probe_wanted"][site] = None
                 else:
                     cmd = None
+                if (site == "video" and project and project == pending_project() and not cmd and
+                        not state.get("busy") and not state.get("interruption")):
+                    if state.get("issue") == "all_media" and not WATCH["launch"].get("clicked"):
+                        cmd = "all-media"
+                        WATCH["launch"]["clicked"] = True
+                    elif state.get("ready"):
+                        WATCH.pop("launch", None)
                 job = None
                 mine = [JOBS[i] for i in ORDER if JOBS[i]["site"] == site]
                 if not cmd and role in ("both", "generator") and not STATE["paused"] and state.get("ready"):
@@ -791,6 +845,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(diagnostics())
             if p == "/api/health":
                 now = time.time()
+                pinned = project_id(last_url("startup"))
                 keys = ("url", "version", "project", "grid", "ready", "busy", "hidden", "focused", "issue", "interruption")
                 tabs = {s: [{"tab": t, "role": role_of(s, t), "polled": round(now - st["seen"], 1),
                              **{k: st.get(k) for k in keys}} for t, st in live_tabs(s)] for s in SITES}
@@ -802,6 +857,9 @@ class Handler(BaseHTTPRequestHandler):
                                                                                       WATCH["chrome_since"]))))
                                    if WATCH["chrome_since"] else None,
                                    "counts": job_counts(), "concurrency": concurrency(),
+                                   "opening_project": bool(pending_project()),
+                                   "different_project": bool(pinned and any(t["project"] and t["project"] != pinned
+                                                                           for t in tabs["video"])),
                                    "active": [{"status": j["status"], "site": j["site"], "out": Path(j["out"]).name,
                                                "age": round(now - j.get("at", now))} for j in active],
                                    "jobs": [public(JOBS[i]) for i in ORDER if JOBS[i]["status"] not in ("ok",)][-10:],
@@ -827,6 +885,18 @@ class Handler(BaseHTTPRequestHandler):
                 note(f"reload by hand: {msg}")
             return self.reply({"detail": msg})
         with LOCK:
+            if p == "/api/project":
+                try:
+                    return self.reply(project_start(data.get("mode")))
+                except ValueError as exc:
+                    return self.reply({"detail": str(exc)}, 400)
+            if p == "/ext/open":
+                project = pending_project()
+                if (not project or WATCH["launch"].get("claimed") or
+                        any(t.get("project") or t.get("interruption") for _, t in live_tabs("video"))):
+                    return self.reply({})
+                WATCH["launch"]["claimed"] = True
+                return self.reply({"project": project})
             if p == "/ext/state":
                 site, tab, now = site_of(self.path), query(self.path, "tab", "0"), time.time()
                 tabs = STATE["tabs"][site]
@@ -1144,6 +1214,13 @@ def setup_issue(health, *, allow_queue=False):
     if health["paused"]:
         return f"Queue paused ({health['paused']}). Review pending jobs and follow Recovery in README.md."
     tabs = health["tabs"]["video"]
+    if health.get("different_project"):
+        return "A different Flow project is open. Close it or run flow project off to switch."
+    if health.get("opening_project") and not any(t.get("project") for t in tabs):
+        for tab in tabs:
+            if tab.get("interruption"):
+                return tab["interruption"]
+        return "Waiting for the saved Flow project. Keep Chrome running with the extension enabled and check again in 30 seconds."
     if not tabs:
         return (f"No Flow tab connected.\n1. Open chrome://extensions in your Flow profile.\n"
                 f"2. Turn on Developer mode. Click Load unpacked and select:\n{EXT}\n"

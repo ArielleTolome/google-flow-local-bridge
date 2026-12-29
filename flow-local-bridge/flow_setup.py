@@ -100,6 +100,9 @@ def run():
         print("Run the same install command again to continue.")
     else:
         print("\nReady. One Flow project is connected.")
+        if interactive and ask("Open this project in the background when an agent connects? [y/N] ") in ("y", "yes"):
+            flow.api("POST", "/api/project", {"mode": "on"})
+            print("Automatic project startup enabled. Keep Chrome running. Use flow project off to disable it.")
     if interactive:
         for client, name in (("claude", "Claude Code"), ("codex", "Codex"), ("antigravity", "Antigravity")):
             if shutil.which(client) and ask(f"Add Google Flow to {name} for this user across projects? [y/N] ") in ("y", "yes"):

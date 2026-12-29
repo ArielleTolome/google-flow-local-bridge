@@ -3,6 +3,7 @@ __pycache__/
 queue_state.json
 queue_state.tmp
 last_urls.json
+last_urls.tmp
 live-tests/
 /flow-local-bridge.zip
 .env

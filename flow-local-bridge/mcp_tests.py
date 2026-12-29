@@ -79,10 +79,11 @@ class AgentTest(QueueFixture):
                 patch.object(flow, "api", return_value=missing), patch.object(flow, "read_health", return_value=ready), \
                 patch.object(flow_setup, "open_chrome") as chrome, patch.object(flow_setup, "show_folder") as folder, \
                 patch("shutil.which", return_value="installed"), patch.object(flow_setup, "connect") as connect, \
-                patch("builtins.input", side_effect=["", "", "y", "", "n"]), patch("builtins.print") as output:
+                patch("builtins.input", side_effect=["", "", "y", "y", "", "n"]), patch("builtins.print") as output:
             flow_cli.main(["setup"], bridge.run_tool)
             self.assertEqual([c.args[0] for c in chrome.call_args_list], ["chrome://extensions/", "https://flow.google.com/"])
             folder.assert_called_once()
+            flow.api.assert_called_with("POST", "/api/project", {"mode": "on"})
             connect.assert_called_once_with("claude")
             self.assertIn("Ready. One Flow project", str(output.call_args_list))
             self.assertFalse(flow.ORDER)
@@ -96,7 +97,11 @@ class AgentTest(QueueFixture):
 
     def test_protocol(self):
         async def run():
-            params = StdioServerParameters(command=sys.executable, args=[bridge.__file__],
+            # The child must use the fixture queue even if the real user has startup enabled.
+            launch = ("import flow_ext as flow, runpy; "
+                      f"flow.PORT = {flow.PORT}; flow.LAST_URLS = flow.Path({str(flow.LAST_URLS)!r}); "
+                      "runpy.run_module('flow_mcp', run_name='__main__')")
+            params = StdioServerParameters(command=sys.executable, args=["-c", launch], cwd=str(flow.HERE),
                                            env={"FLOW_MCP_MAX_CREDITS": "0"})
             async with Client(params, mode="legacy") as client:
                 tools = await client.list_tools()

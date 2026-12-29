@@ -154,6 +154,44 @@ class ReportingTest(QueueFixture):
 
 
 class BridgeTest(QueueFixture):
+    def test_background_project(self):
+        def start(mode):
+            return flow.api("POST", "/api/project", {"mode": mode})
+
+        self.assertFalse(start("status")["enabled"])
+        self.assertTrue(start("on")["enabled"])
+        start("start")
+        self.assertFalse(flow.api("POST", "/ext/open", {}))  # Already open.
+        flow.STATE["tabs"]["video"].clear()
+        start("start")
+        self.assertEqual(flow.api("POST", "/ext/open", {}), {"project": "test"})
+        start("start")
+        self.assertFalse(flow.api("POST", "/ext/open", {}))
+        flow.api("POST", "/ext/state?tab=1", {"grid": True, "project": "test", "issue": "all_media"})
+        self.assertEqual(flow.api("GET", "/ext/poll?tab=1")["cmd"], "all-media")
+        self.assertIsNone(flow.api("GET", "/ext/poll?tab=1")["cmd"])
+        self.tab("1", "other")
+        self.assertIn("different", flow.setup_issue(flow.api("GET", "/api/health")))
+        with self.assertRaisesRegex(ValueError, "saved Flow project"):
+            flow.enqueue([self.image])
+        self.assertFalse(start("off")["enabled"])
+        self.assertIsNone(flow.setup_issue(flow.api("GET", "/api/health")))
+        self.assertFalse(flow.ORDER)
+
+    def test_project_validation_and_pause(self):
+        for url in ["https://evil.example/project/p", "https://flow.google.com/project/../anything", "file:///tmp/test"]:
+            with self.assertRaises(ValueError):
+                flow.project_start(url)
+        flow.STATE["tabs"]["video"].clear()
+        flow.project_start("https://flow.google.com/project/project-1?private=omit")
+        flow.project_start("start")
+        self.assertNotIn("private", flow.LAST_URLS.read_text())
+        flow.STATE["paused"] = "review"
+        self.assertFalse(flow.api("POST", "/ext/open", {}))
+        flow.STATE["paused"] = None
+        flow.WATCH["launch"]["until"] = 0
+        self.assertFalse(flow.api("POST", "/ext/open", {}))
+
     def test_mixed_concurrency_and_refill(self):
         def poll():
             self.tab("1", "test")

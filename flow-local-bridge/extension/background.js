@@ -65,8 +65,36 @@ async function generate(sender, id, query) {
   }
 }
 
+// The queue grants a single wake request even when several agents start together.
+async function openProject() {
+  const {project} = await call('POST', '/ext/open', {});
+  if (typeof project !== 'string' || !/^[\w-]{1,128}$/.test(project)) return;
+  const tabs = await chrome.tabs.query({url: 'https://flow.google.com/project/*'});
+  if (tabs.length) return;
+  const url = 'https://flow.google.com/project/' + project;
+  const window = await chrome.windows.create({url, focused: false, state: 'minimized'});
+  if (window?.id != null && window.state !== 'minimized' && !window.focused)
+    await chrome.windows.update(window.id, {state: 'minimized'});
+  const id = window?.tabs?.[0]?.id;
+  if (id != null) await chrome.tabs.update(id, {autoDiscardable: false});
+}
+
+function checkStartup() {
+  openProject().catch(() => {}); // The loopback queue may be offline.
+}
+
+function scheduleStartup() {
+  chrome.alarms.create('flow-startup', {periodInMinutes: 0.5});
+  checkStartup();
+}
+chrome.runtime.onStartup.addListener(scheduleStartup);
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === 'flow-startup') checkStartup();
+});
+
 // Reconnect existing documents without navigating away from unfinished drafts.
 chrome.runtime.onInstalled.addListener(async ({reason}) => {
+  scheduleStartup();
   if (reason !== 'update') return;
   const tabs = await chrome.tabs.query({url: ['https://flow.google.com/*', 'https://www.flowmusic.app/*']});
   await Promise.allSettled(tabs.map(async tab => {

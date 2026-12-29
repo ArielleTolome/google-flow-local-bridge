@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Flow Local Bridge",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "Runs queued Google Flow image, video and Flow Music jobs from the local flow_ext.py service in the signed-in tabs.",
-  "permissions": ["downloads", "debugger", "scripting"],
+  "permissions": ["downloads", "debugger", "scripting", "alarms"],
   "host_permissions": ["http://127.0.0.1:18961/*", "https://flow.google.com/*", "https://www.flowmusic.app/*"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [

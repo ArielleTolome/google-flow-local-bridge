@@ -7,7 +7,8 @@ const {test} = require('node:test');
 function worker(ready, accepted) {
   const calls = [];
   const chrome = {
-    runtime: {onMessage: {addListener() {}}, onInstalled: {addListener(fn) { this.fire = fn; }}},
+    runtime: {onStartup: {addListener() {}}, onMessage: {addListener() {}}, onInstalled: {addListener(fn) { this.fire = fn; }}},
+    alarms: {create() {}, onAlarm: {addListener() {}}},
     debugger: {
       async attach() { calls.push('attach'); },
       async sendCommand(target, cmd, input) {
@@ -32,6 +33,50 @@ function worker(ready, accepted) {
   vm.runInNewContext(fs.readFileSync(__dirname + '/extension/background.js', 'utf8'), context);
   return context;
 }
+
+test('project wake creates only a new minimized window and never navigates existing projects', async () => {
+  const w = worker();
+  let project = 'abc-123', tabs = [];
+  w.call = async () => ({project});
+  w.chrome.tabs.query = async () => tabs;
+  w.chrome.windows = {
+    create: async opts => { w.calls.push({...opts}); return {id: 9, state: 'normal', focused: false, tabs: [{id: 21}]}; },
+    update: async (id, opts) => w.calls.push([id, {...opts}])
+  };
+  w.chrome.tabs.update = async (id, opts) => w.calls.push([id, {...opts}]);
+  await w.openProject();
+  assert.deepEqual(w.calls, [{url: 'https://flow.google.com/project/abc-123', focused: false, state: 'minimized'},
+                             [9, {state: 'minimized'}], [21, {autoDiscardable: false}]]);
+  tabs = [{id: 20}];
+  await w.openProject();
+  tabs = [];
+  project = '../other';
+  await w.openProject();
+  assert.equal(w.calls.length, 3);
+});
+
+test('All media only clicks the matching inactive control with a clear composer', () => {
+  const source = fs.readFileSync(__dirname + '/extension/content.js', 'utf8');
+  let clicks = 0, pressed = 'false', draft = '', dialog = false;
+  const button = {getAttribute: () => pressed};
+  const context = {busy: false, projectId: () => 'demo', inGrid: () => true, interruption: () => null,
+    deepAll: () => dialog ? [{}] : [], visible: () => true, editor: () => ({innerText: draft}),
+    one: (_, name) => name.test?.('All media') ? button : null, disabled: () => false, click: () => clicks++};
+  vm.runInNewContext(source.slice(source.indexOf('const mediaButton ='), source.indexOf('function interruption()')), context);
+  context.selectMedia('other');
+  draft = 'unfinished';
+  context.selectMedia('demo');
+  draft = '';
+  dialog = true;
+  context.selectMedia('demo');
+  dialog = false;
+  pressed = 'true';
+  context.selectMedia('demo');
+  assert.equal(clicks, 0);
+  pressed = 'false';
+  context.selectMedia('demo');
+  assert.equal(clicks, 1);
+});
 
 test('only click after the document and the queue confirm, always detach', async () => {
   const sender = {tab: {id: 9}, documentId: 'test'};

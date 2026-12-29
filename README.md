@@ -58,7 +58,7 @@ These commands run a script from the latest GitHub release. You can inspect the 
 
 1. In Chrome, open `chrome://extensions` if it didn't open automatically. Turn on **Developer mode**, click **Load unpacked** and select the **extension** folder inside **FlowBridge**. Review the permissions. Return to the terminal and press Enter.
 2. Sign in to Google Flow in the same Chrome profile, open one project in **All media** and leave the prompt empty. Press Enter to verify the connection. This check spends no credits.
-3. Type **y** for each installed agent CLI you want to connect across projects. Restart those agents. You can also open **FlowBridge** as a project to use the [six bundled skills](#ask-in-plain-language). Try asking **“Is Flow ready? Don’t generate anything.”**
+3. Choose whether to [open this project automatically](#automatic-project-startup). Type **y** for each installed agent CLI you want to connect across projects. Restart those agents. You can also open **FlowBridge** as a project to use the [six bundled skills](#ask-in-plain-language). Try asking **“Is Flow ready? Don’t generate anything.”**
 
 Run the same command again to resume or update. From the installed folder you can also run `./flow setup` or `.\flow.cmd setup`. If you already installed the ZIP elsewhere, run setup in that folder after updating to v0.14.0 or newer. Keep one active installation per computer. Automatic public bug reports remain off by default.
 
@@ -89,6 +89,21 @@ Chrome requires you to approve the unpacked extension in the profile you want to
 3. Open or refresh [Google Flow](https://flow.google.com/). Check the account inside Flow, finish any welcome screens, open one project and select **All media**. Leave the prompt empty and keep the tab open. You can switch tabs or use another app. Use English controls.
 
 If Chrome asks about multiple downloads, review the request for **flow.google.com**. Flow may also ask you to confirm image rights before an upload.
+
+### Automatic project startup
+
+From v0.16.0, opt in during setup or run one of these commands in the bridge folder. On Windows replace `./flow` with `.\flow.cmd`.
+
+| Command | Action |
+|---|---|
+| `./flow project on` | Remember the current project, or the last project seen if no project is open |
+| `./flow project "https://flow.google.com/project/YOUR_PROJECT_ID"` | Pin a specific project by pasting its URL |
+| `./flow project` | Check whether automatic startup is enabled |
+| `./flow project off` | Stop automatic opening and allow switching projects |
+
+Keep the signed-in Chrome profile running with the extension enabled. When Claude Code, Antigravity or another client starts the bridge MCP server, the extension checks for a pending request on a 30-second timer. Clients that load tools on demand can trigger it with **“Is Flow ready?”** or `./flow status`. If Chrome was closed, open it and ask again. After an extension upgrade, reload Flow Local Bridge at `chrome://extensions` if needed and review the alarms permission.
+
+The bridge reuses the matching project or opens a new minimized window. It selects **All media** when the control is inactive and the composer is clear. It leaves existing windows, drafts and other projects alone. Close a conflicting project before continuing. Startup never submits a generation. If the tab stops responding, restore the window, check for sign-in or permission prompts and leave it behind another window.
 
 ### Ask in plain language
 
@@ -424,7 +439,7 @@ Repeat only the GET lookup until the job finishes. For a video, set `kind` to `v
 
 ## Background operation and diagnostics
 
-Leave Chrome running with one signed-in Flow project open in **All media**. The bridge works inside that tab while you use another tab or app. Keep the Flow composer free during jobs. Chrome may show its debugger banner, permission requests or a download prompt. Sleeping the computer or suspending the tab can stall work. If needed, exclude Flow from Chrome’s Memory Saver. Sign-in, verification and rights notices require your attention.
+Keep Chrome running. Use [automatic project startup](#automatic-project-startup) or leave one signed-in Flow project open in **All media**. The bridge can work in a minimized window or background tab. Keep the composer free during jobs. Chrome may show its debugger banner, permission requests or a download prompt. Sleeping the computer or suspending the tab can stall work. If needed, exclude Flow from Chrome’s Memory Saver. Sign-in, verification and rights notices require your attention.
 
 To see what went wrong, ask your agent for `flow_diagnostics` or run `./flow diagnostics`. Save a report with `./flow diagnostics > flow-debug.json` on macOS or Linux, or `.\flow.cmd diagnostics > flow-debug.json` in PowerShell. The report includes versions, update state, queue counts, tab visibility and focus, and the 25 most recent jobs. Times are UTC. Job visibility and focus reflect the start of the job. Older jobs may lack timing or failure details.
 

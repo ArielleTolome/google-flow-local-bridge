@@ -3,7 +3,9 @@ import argparse
 import json
 import sys
 import time
+from urllib.error import HTTPError
 
+import flow_ext as flow
 import flow_reports
 import flow_update
 
@@ -13,6 +15,8 @@ def main(argv, run_tool):
     parser.add_argument("--version", action="version", version=flow_update.version())
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("setup", help="connect Chrome and your AI agents interactively")
+    project = commands.add_parser("project", help="open a saved Flow project when an agent connects")
+    project.add_argument("mode", nargs="?", default="status", metavar="on|off|status|PROJECT_URL")
     commands.add_parser("status", help="check readiness and the host credit limit")
     commands.add_parser("diagnostics", help="show a redacted local debug report")
     reports = commands.add_parser("reports", help="control automatic public GitHub bug reports")
@@ -47,6 +51,12 @@ def main(argv, run_tool):
 
     args = vars(parser.parse_args(argv))
     command = args.pop("command")
+    if command == "project":
+        try:
+            return flow.api("POST", "/api/project", args)
+        except HTTPError as exc:
+            with exc:
+                raise ValueError(json.load(exc).get("detail", "Restart the updated queue.")) from exc
     if command == "setup":
         import flow_setup
         return flow_setup.run()
