@@ -6,6 +6,8 @@
 
 **Quick start** — Extract the ZIP, [run Start](#installation), approve the extension in Chrome and open the folder in your AI assistant. Ask **“Is Flow ready?”** The five included skills cover connection checks, images, video, vertical edits and creative tests.
 
+**[Download the illustrated image and video handbook (PDF)](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/Flow-Handbook.pdf)** · Included in the ZIP for offline use.
+
 ## For creative strategists
 
 [![One UGC ad, three hooks. Compare the creator, pour and product shots in the creative strategy video.](https://raw.githubusercontent.com/ArielleTolome/google-flow-local-bridge/main/assets/strategist.jpg)](https://github.com/ArielleTolome/google-flow-local-bridge/releases/download/v0.5.0%2Bbuild.5/creative-strategy.mp4)
@@ -102,7 +104,21 @@ The creative skills keep production notes outside the artwork. They skip AI and 
 
 ## First image
 
-Ask your agent to “Make a single wide image of an indigo paper sailboat with a gold pennant on a turquoise pond. Use zero credits and show me the result.” The image uses the model currently selected in Flow. A positive or unreadable quote stops submission.
+Ask your agent to “Make a single wide image of an indigo paper sailboat with a gold pennant on a turquoise pond. Use zero credits and show me the result.” This keeps the current image model. A positive or unreadable quote stops this zero-credit request.
+
+### Choose an image model and shape
+
+> Use Nano Banana 3 to make one 4:5 product photo of iced coffee against a blue background. Cap the job at zero credits. Save the PNG and job ID. Stop if the model or format is unavailable.
+
+Use the exact display name in Flow’s image model menu. The bridge ignores the leading banana icon and letter case. An example Ultra account offered **Nano Banana 2 Lite**, **Nano Banana 2.1** and **Nano Banana 3**. With Nano Banana 3 the menu listed **8:1, 4:1, 21:9, 16:9, 3:2, 4:3, 5:4, 1:1, 4:5, 3:4, 2:3, 9:16, 1:4 and 1:8**. Availability and pricing depend on your account and selection. The bridge checks the selected model and shape again after pricing. Model changes can persist in Flow.
+
+For a custom shape, ask for a **local center crop**. This example requests a native landscape image and saves a 1.91:1 crop. It trims edges without stretching or upscaling. Omit `crop_to` to save the full image. Only the cropped file is saved at the job path. Use Flow History to recover the uncropped source. Choose a ratio that fits the available pixels.
+
+```json
+{"prompt":"Centered iced coffee on a blue table, generous room around the glass","model":"Nano Banana 2.1","aspect":"16:9","crop_to":"191:100","max_credits":0}
+```
+
+This is a `flow_image` call. For CLI job files, add an unused `out` path and wrap the object in an array. After upgrading, restart the queue and MCP client, reload the extension and refresh the Flow tab. Older queues may ignore new fields sent directly over HTTP.
 
 For a repeatable file-based example, use the manual commands below. The bundled image and video job files share the path `shots/boat.png`. Skill results have different names, so ask your agent to animate those by job ID.
 
@@ -174,7 +190,7 @@ On Windows, replace `python3` below with `py -3`.
 
 ## Account compatibility
 
-Live runs on macOS with an English-language Google AI Ultra account produced square and portrait images and a three-second 720p video from a start frame. Recovery returned a byte-identical MP4. Text-to-video was checked through the credit limit step. Other plans, platforms and languages may have different controls or model access. This independent project depends on the Flow website, which can change.
+Live runs on macOS with an English-language Google AI Ultra account produced a 1:1 image with Nano Banana 2 Lite, a 16:9 image cropped locally to 191:100 with Nano Banana 2.1, a 9:16 image with Nano Banana 3 and a three-second 720p video from a start frame. Recovery returned a byte-identical MP4. Text-to-video was checked through the credit limit step. Other plans, platforms and languages may have different controls or model access. This independent project depends on the Flow website, which can change.
 
 Use one Chrome profile and one project at a time. To switch accounts, finish outstanding work, close the old Flow tabs, open the new project and run `check`. Old tabs expire after 60 seconds. A second window on the same project can collect results in parallel. Review job files from others before running them because they specify upload paths, destinations and credit limits.
 
@@ -241,7 +257,7 @@ Then try one image if ready.
 | Tool | Inputs and behavior |
 |---|---|
 | `flow_status` | Readiness, next setup step, host credit cap and queue counts. No job submitted. |
-| `flow_image` | `prompt`, optional `aspect` (16:9) and `max_credits` (0). Saves PNG. |
+| `flow_image` | `prompt`, optional `model` (Flow menu name), `aspect` (16:9), `crop_to` (local center crop) and `max_credits` (0). Saves PNG. |
 | `flow_video` | `prompt`, `seconds` (3–15), optional `first_frame_job_id`, `aspect` (16:9), `model`, `resolution` and `max_credits` (0). Saves MP4. |
 | `flow_job` | Pass the returned `job_id` to get status, detail and the path on the Chrome host. |
 | `flow_collect` | Pass `kind` (image or video) and the original unique `prompt` to recover existing media. No Generate click. |
@@ -311,7 +327,8 @@ Repeat only the GET lookup until the job finishes. For a video, set `kind` to `v
 | `aspect` | Defaults to `16:9` | Defaults to `9:16` |
 | `max_credits` | Defaults to `0` | Defaults to `20` |
 | `first_frame` | Omit | Optional local image path |
-| `model` | Uses the current image model | `omni-1.2-flash` (default) or `veo-3.1-lite-low` |
+| `model` | Exact Flow image model name, otherwise current selection | `omni-1.2-flash` (default) or `veo-3.1-lite-low` |
+| `crop_to` | Optional center crop after download, positive integers up to four digits per side | Omit |
 | `seconds` | Omit | Omni accepts 3–15 whole seconds. Veo accepts 4, 6 or 8 |
 | `resolution` | Uses Flow's image settings | Omni defaults to `360p`. Specify `720p` or `1080p` only when available and wanted. Omit for Veo, which sets resolution automatically |
 

@@ -152,18 +152,35 @@
   async function imageSettings(spec) {
     if (!one('button', 'Remove command')) await selectRadio('Image');
     await waitFor(() => one('radio', 'x1'), 5000, 'image settings');
+    const model = () => one('button', 'Select model family');
+    const label = s => s.replace(/^🍌\s*/u, '').trim().toLowerCase();
+    const requested = s => label(s) === label(spec.model);
+    const selected = () => model() && requested(text(model()));
+    if (spec.model && !selected()) {
+      if (!model()) throw Error('No image model selector in Flow.');
+      click(model());
+      const item = await waitFor(() => one('menuitem', requested), 5000, 'image model ' + spec.model);
+      click(item);
+      await waitFor(selected, 5000, 'image model selection');
+    }
     const aspect = () => one('button', /^Aspect ratio:/i);
+    const matchesAspect = () => aspect() && name(aspect()).replace(/^Aspect ratio:\s*/i, '') === spec.aspect;
     if (aspect()) {
-      if (!name(aspect()).endsWith(spec.aspect)) {
+      if (!matchesAspect()) {
         click(aspect());
         const match = n => n === spec.aspect || n.startsWith(spec.aspect + ' ');
         click(await waitFor(() => one('menuitem', match) || one('option', match) || one('radio', match),
                             5000, 'aspect ratio ' + spec.aspect));
-        await waitFor(() => aspect() && name(aspect()).endsWith(spec.aspect), 5000, 'aspect ratio selection');
+        await waitFor(matchesAspect, 5000, 'aspect ratio selection');
       }
     } else await selectRadio(spec.aspect);
     await selectRadio('x1');
-    return checkQuote(spec);
+    const credits = await checkQuote(spec);
+    if (spec.model && !selected()) throw Error('Image model changed while checking the quote.');
+    const radio = one('radio', spec.aspect);
+    if (!(aspect() ? matchesAspect() : radio && checked(radio)))
+      throw Error('Image aspect ratio changed while checking the quote.');
+    return credits;
   }
 
   async function videoSettings(spec) {
@@ -670,7 +687,7 @@
   // The tab's state for the queue. Also sent every BEAT_MS while the loop is inside a long step (a collect step, a
   // download), so the queue does not take this tab for closed and hand its role to the other one.
   const BEAT_MS = 5000;
-  const tabState = () => ({url: location.href, project: projectId() || null, busy, interruption: interruption(),
+  const tabState = () => ({url: location.href, project: projectId() || null, imageModel: true, busy, interruption: interruption(),
                            hidden: document.visibilityState !== 'visible',
                            grid: inGrid(), ready: SITE === 'music' ? !busy && musicReady() && !interruption()
                                                    : !busy && inGrid() && !!startButton() && !interruption()});

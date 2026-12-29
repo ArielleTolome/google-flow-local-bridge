@@ -62,6 +62,16 @@ class AgentTest(QueueFixture):
                 self.assertEqual(status.structured_content["status"], "running")
         asyncio.run(run())
 
+    def test_image_model(self):
+        flow.api("POST", "/ext/state?tab=1", {"ready": True, "grid": True, "project": "test", "imageModel": True})
+        spec = dict(prompt="ice coffee", model="Nano Banana 3", aspect="21:9")
+        result = bridge.run_tool("flow_image", json.dumps({**spec, "crop_to": "191:100"}))
+        job = flow.api("GET", "/ext/poll?tab=1")["job"]
+        for key, value in spec.items():
+            self.assertEqual(job[key], value)
+        self.assertEqual(flow.JOBS[result["job_id"]]["crop_to"], "191:100")
+        self.assertNotIn("crop_to", job)
+
     def test_veo(self):
         spec = dict(prompt="portrait", seconds=8, aspect="9:16", model="veo-3.1-lite-low")
         for bad in ({"seconds": 5}, {"resolution": "720p"}, {"aspect": "1:1"}, {"model": "veo"}):

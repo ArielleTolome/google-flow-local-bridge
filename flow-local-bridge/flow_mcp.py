@@ -73,7 +73,7 @@ def submit(kind, prompt, max_credits=0, **settings):
     out = OUTPUT / (uuid.uuid4().hex + suffix)
     spec = dict(kind=kind, prompt=prompt, max_credits=max_credits, out=str(out), **settings)
     try:
-        result = flow.api("POST", "/api/jobs", {"jobs": [spec]})
+        result = flow.post_jobs([spec])
     except HTTPError as exc:
         with exc:
             raise ToolError(json.load(exc)["detail"]) from exc
@@ -83,9 +83,17 @@ def submit(kind, prompt, max_credits=0, **settings):
 
 
 @server.tool()
-def flow_image(prompt: Prompt, aspect: str = "16:9", max_credits: Credits = 0) -> dict[str, str]:
-    """Queue one PNG. Returns a job_id immediately. Require approval for any positive credit cap."""
-    return submit("image", prompt, max_credits, aspect=aspect)
+def flow_image(prompt: Prompt, aspect: str = "16:9", max_credits: Credits = 0,
+               model: str | None = None, crop_to: str | None = None) -> dict[str, str]:
+    """Queue a PNG. Use a native Flow aspect and optional exact image model label, e.g. Nano Banana 3.
+    Omit model to keep the current one. Only set crop_to for a requested local center crop, e.g. 191:100.
+    Require approval for any positive credit cap. Poll the returned job_id."""
+    settings = {"aspect": aspect}
+    if model is not None:
+        settings["model"] = model
+    if crop_to is not None:
+        settings["crop_to"] = crop_to
+    return submit("image", prompt, max_credits, **settings)
 
 
 @server.tool()

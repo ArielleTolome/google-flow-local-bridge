@@ -20,7 +20,7 @@
 See README.md for account setup, options and recovery. Do not resubmit a needs_review job without checking Flow.
 """
 import base64, hashlib, json, os, shutil, socket, subprocess, sys, threading, time, urllib.error, urllib.parse
-import urllib.request, uuid, re, tempfile, plistlib
+import urllib.request, uuid, re, tempfile, plistlib, math
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -407,20 +407,29 @@ def image_format(path):
     raise ValueError(f"{path.name} is not a PNG, JPEG or WebP image")
 
 
-def save_media(src, dst, image=False):
+def save_media(src, dst, image=False, crop_to=None):
     """Publish a complete file exclusively. Leave the Chrome download intact on failure."""
     dst = Path(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dst.parent) as folder:
         tmp = Path(folder) / dst.name
-        if image and image_format(src) == dst.suffix.lower().replace(".jpeg", ".jpg"):
+        if image and image_format(src) == dst.suffix.lower().replace(".jpeg", ".jpg") and not crop_to:
             if frame_print(src, False) is None:
                 raise ValueError("could not decode the downloaded image")
             shutil.copyfile(src, tmp)
         elif image:
+            filters = []
+            if crop_to:
+                w, h = map(int, crop_to.split(":"))
+                divisor = math.gcd(w, h)
+                w, h = w // divisor, h // divisor
+                scale = f"floor(min(iw/{w},ih/{h}))"
+                filters = ["-vf", f"format=rgba,crop='{w}*{scale}':'{h}*{scale}':exact=1,setsar=1"]
             result = subprocess.run([FFMPEG, "-v", "error", "-xerror", "-i", str(src), "-frames:v", "1",
-                                     "-update", "1", str(tmp)], capture_output=True)
+                                     *filters, "-update", "1", str(tmp)], capture_output=True)
             if result.returncode or not tmp.exists():
+                if crop_to:
+                    raise ValueError(f"could not crop to {crop_to} at source size. Recover the original from Flow History")
                 raise ValueError("could not decode or convert the downloaded image")
         else:
             shutil.copyfile(src, tmp)
@@ -447,7 +456,7 @@ def save_result(job, data):
         else:
             src = Path(data["download"])
         if job["spec"]["kind"] == "image":
-            save_media(src, job["out"], image=True)
+            save_media(src, job["out"], image=True, crop_to=job.get("crop_to"))
             return "ok", ""
         with src.open("rb") as f:
             if f.read(8)[4:] != b"ftyp":
@@ -512,6 +521,15 @@ def make_job(spec, project):
     if not isinstance(aspect, str) or not re.fullmatch(r"[1-9]\d?:[1-9]\d?", aspect):
         raise ValueError("invalid aspect ratio")
     settings.update(max_credits=credits, aspect=aspect)
+    if kind == "image" and "model" in spec:
+        model = required("model")
+        if len(model) > 100 or not model.isprintable() or not any(c.isalnum() for c in model):
+            raise ValueError("use the image model name shown in Flow")
+        settings["model"] = model
+    if "crop_to" in spec:
+        if kind != "image" or not re.fullmatch(r"[1-9][0-9]{0,3}:[1-9][0-9]{0,3}", required("crop_to")):
+            raise ValueError("crop_to needs an image and a width:height ratio such as 191:100")
+        job["crop_to"] = required("crop_to")
     if kind == "video":
         model = spec.get("model", "omni-1.2-flash")
         seconds = spec.get("seconds")
@@ -630,6 +648,10 @@ class Handler(BaseHTTPRequestHandler):
                         STATE["tabs"][site].get(tab, {}).get("ready") and \
                         not any(j["status"] == "running" for j in mine) and generating < limit:
                     job = next((j for j in mine if j["status"] == "queued" and j.get("project") == project), None)
+                    if job and job["spec"]["kind"] == "image" and job["spec"].get("model") and not state.get("imageModel"):
+                        settle(job, "failed", "Reload the updated extension and refresh Flow to choose an image model.")
+                        save_queue()
+                        job = None
                     if job:
                         job.update(status="running", tab=tab, started=now)
                         save_queue()
@@ -657,7 +679,7 @@ class Handler(BaseHTTPRequestHandler):
                 tabs = {s: [{"tab": t, "role": role_of(s, t), "polled": round(now - st["seen"], 1),
                              **{k: st.get(k) for k in keys}} for t, st in live_tabs(s)] for s in SITES}
                 active = [JOBS[i] for i in ORDER if JOBS[i]["status"] in ("queued", "running", "submitted")]
-                return self.reply({"extension": {s: bool(tabs[s]) for s in SITES}, "tabs": tabs,
+                return self.reply({"extension": {s: bool(tabs[s]) for s in SITES}, "tabs": tabs, "image_options": True,
                                    "paused": STATE["paused"], "awake": WATCH["caffeinate"] is not None,
                                    "flow_chrome": WATCH["chrome_since"] is not None,
                                    "closes_in": round(max(0.0, IDLE_CLOSE - (now - max(WATCH["busy_at"],
@@ -876,6 +898,14 @@ def api(method, path, body=None):
             raise
 
 
+def post_jobs(jobs):
+    # Old queues ignore image model and crop fields. Never let that spend credits.
+    if any(j.get("kind") == "image" and ("model" in j or "crop_to" in j) for j in jobs):
+        if not api("GET", "/api/health").get("image_options"):
+            raise ValueError("Restart the updated queue before requesting an image model or crop.")
+    return api("POST", "/api/jobs", {"jobs": jobs})
+
+
 def tab_note():
     """One stderr line on how the video tabs are laid out, when it slows a batch: one tab only, or a hidden one."""
     tabs = api("GET", "/api/health")["tabs"]["video"]
@@ -917,7 +947,7 @@ def run_jobs(jobs_file, kind):
                 break
             time.sleep(0.5)
     try:
-        ids = api("POST", "/api/jobs", {"jobs": todo})["ids"]
+        ids = post_jobs(todo)["ids"]
     except urllib.error.HTTPError as e:  # e.g. two video jobs with one prompt
         with e:
             print(json.dumps({"refused": json.load(e).get("detail")}, ensure_ascii=False), flush=True)

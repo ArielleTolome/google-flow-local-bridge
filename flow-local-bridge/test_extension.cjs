@@ -76,3 +76,36 @@ test('Omni waits for 360p and refuses a resolution change while quoting', async 
   });
   await assert.rejects(settings(spec), /resolution was not selected/);
 });
+
+test('images use the exact model and ratio and recheck both after pricing', async () => {
+  const source = fs.readFileSync(__dirname + '/extension/content.js', 'utf8');
+  const fn = source.slice(source.indexOf('async function imageSettings('), source.indexOf('async function videoSettings('));
+  let model, aspect, change;
+  const settings = vm.runInNewContext('(' + fn + ')', {
+    one(role, want) {
+      if (role === 'button') return want === 'Select model family' ? model :
+        typeof want === 'object' ? 'Aspect ratio: ' + aspect : 'direct';
+      if (role === 'menuitem') return ['🍌 Nano Banana 2 Lite', '🍌 Nano Banana 2.1', '1:1 Profile'].find(want);
+      if (role === 'radio' && want === 'x1') return 'x1';
+    },
+    name: el => el, text: el => el, selectRadio: async () => {},
+    click(el) {
+      if (el === '🍌 Nano Banana 2.1') model = el;
+      if (el === '1:1 Profile') aspect = '1:1';
+    },
+    waitFor: async (get, ms, reason) => { if (!get()) throw Error(reason); return get(); },
+    checkQuote: async () => { change(); return 0; },
+  });
+  model = '🍌 Nano Banana 3'; aspect = '21:1'; change = () => {};
+  const spec = {model: 'Nano Banana 2.1', aspect: '1:1'};
+  assert.equal(await settings(spec), 0);
+  assert.equal(model, '🍌 Nano Banana 2.1');
+  assert.equal(aspect, '1:1');
+  await assert.rejects(settings({...spec, model: 'Nano Banana 2'}), /image model/);
+  change = () => { model = '🍌 Nano Banana 3'; };
+  await assert.rejects(settings(spec), /model changed/);
+  change = () => { aspect = '4:5'; };
+  await assert.rejects(settings(spec), /aspect ratio changed/);
+  change = () => {};
+  assert.equal(await settings({aspect: '4:5'}), 0);
+});

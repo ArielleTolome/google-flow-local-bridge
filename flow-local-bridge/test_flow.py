@@ -68,6 +68,30 @@ class BridgeTest(QueueFixture):
         self.assertEqual(job["spec"]["max_credits"], 3)
         self.assertEqual(job["spec"]["resolution"], "360p")
 
+    def test_image_options(self):
+        for invalid in ({"model": ""}, {"model": 3}, {"crop_to": "0:1"}, {"crop_to": "1:1,negate"}):
+            with self.assertRaises(ValueError):
+                flow.make_job({**self.image, **invalid}, "test")
+        spec = dict(self.image, model="Nano Banana 2.1", aspect="4:5")
+        with patch.object(flow, "api", return_value={}) as old:
+            with self.assertRaisesRegex(ValueError, "Restart"):
+                flow.post_jobs([spec])
+            old.assert_called_once_with("GET", "/api/health")
+        jid, = flow.enqueue([spec])
+        self.assertIsNone(flow.api("GET", "/ext/poll?tab=1")["job"])
+        self.assertEqual(flow.JOBS[jid]["status"], "failed")
+
+    def test_center_crop(self):
+        import struct
+        import subprocess
+        src = self.root / "source.png"
+        subprocess.run([flow.FFMPEG, "-v", "error", "-f", "lavfi", "-i", "color=red:s=600x400",
+                        "-frames:v", "1", "-update", "1", str(src)], check=True)
+        job = flow.make_job({**self.image, "crop_to": "382:200"}, "test")
+        flow.save_result(job, {"download": str(src)})
+        self.assertEqual(struct.unpack(">II", Path(job["out"]).read_bytes()[16:24]), (573, 300))
+        self.assertEqual(struct.unpack(">II", src.read_bytes()[16:24]), (600, 400))
+
     def test_atomic_validation(self):
         for invalid in ({"prompt": " "}, {"max_credits": -1}, {"max_credits": True}, {"kind": "other"},
                         {"out": str(self.root / "other.png"), "prompt": " GLASS   PEAR "}):

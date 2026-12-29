@@ -50,7 +50,7 @@ jobs:
           git archive --format=tar \
             --prefix=flow-local-bridge/ --add-file=README.md HEAD:flow-local-bridge \
             extension/background.js extension/content.js extension/main.js extension/manifest.json \
-            Start.command Start.cmd examples/image.json examples/video.json examples/creative-brief.md \
+            Start.command Start.cmd Flow-Handbook.pdf examples/image.json examples/video.json examples/creative-brief.md \
             flow_ext.py flow_mcp.py verify_clips.py menubar/flow.10s.py test_flow.py mcp_tests.py test_extension.cjs | tar -x -C "$RUNNER_TEMP/stage"
           git archive --prefix=flow-local-bridge/ HEAD .agents/skills/flow-check .agents/skills/flow-images .agents/skills/flow-video .agents/skills/flow-reels .agents/skills/flow-experiments | tar -x -C "$RUNNER_TEMP/stage"
           output="$RUNNER_TEMP/flow-local-bridge.zip"
@@ -65,6 +65,7 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
           cd "$RUNNER_TEMP/package/flow-local-bridge"
+          test "$(head -c 5 Flow-Handbook.pdf)" = "%PDF-"
           test -s README.md && test -s examples/creative-brief.md && test -s Start.cmd && test -x Start.command
           for skill in flow-check flow-images flow-video flow-reels flow-experiments; do
             test -s ".agents/skills/$skill/SKILL.md"
@@ -106,5 +107,5 @@ jobs:
               git log -1 --format='%b'
             fi
           } > notes.md
-          gh release create "$tag" flow-local-bridge.zip --target "$GITHUB_SHA" \
+          gh release create "$tag" flow-local-bridge.zip flow-local-bridge/Flow-Handbook.pdf --target "$GITHUB_SHA" \
             --title "Flow Local Bridge $tag" --notes-file notes.md --latest
