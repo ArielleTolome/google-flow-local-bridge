@@ -6,7 +6,7 @@
 
 **Quick start** — Extract the ZIP, [run Start](#installation), approve the extension in Chrome and open the folder in your AI assistant. Ask **“Is Flow ready?”** The five included skills cover connection checks, images, video, vertical edits and creative tests.
 
-**[Download the illustrated image and video handbook (PDF)](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/Flow-Handbook.pdf)** · Included in the ZIP for offline use.
+**[Installation guide for Mac, Windows and Linux (PDF)](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/Flow-Installation-Guide.pdf)** · **[Image and video handbook (PDF)](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/Flow-Handbook.pdf)** · Both guides are included in the ZIP.
 
 ## For creative strategists
 
@@ -39,6 +39,8 @@ This earlier video covers Chrome at **0:18** and the connection check at **0:35*
 | [Animate it](#optional-video) | Uploads that image and saves a three-second 360p clip to `shots/boat.mp4` | Up to 3 quoted credits |
 
 ## Installation
+
+[Open the illustrated installation guide](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/Flow-Installation-Guide.pdf) and choose Mac (page 2), Windows (page 3) or Linux (page 4). Continue to Chrome setup on page 5 and the free connection check on page 6. If you’re offline, open `Flow-Installation-Guide.pdf` inside the extracted folder.
 
 **[Download the ZIP](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/flow-local-bridge.zip)** and extract it to a permanent, writable folder on your computer. Choose **Extract All** on Windows. Open the folder containing **Start** and **extension**.
 
