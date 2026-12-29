@@ -27,7 +27,8 @@
         try {
             $zip = Join-Path $work 'bridge.zip'
             (New-Object Net.WebClient).DownloadFile($url, $zip)
-            if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $digest) {
+            $hash = [Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($zip))
+            if ([BitConverter]::ToString($hash).Replace('-', '') -ne $digest) {
                 throw 'ZIP verification failed. Nothing installed.'
             }
             Add-Type -AssemblyName System.IO.Compression.FileSystem
