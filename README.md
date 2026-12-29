@@ -2,7 +2,7 @@
 
 **Plan a UGC ad with your AI agent.** Give Claude Code, Codex or another MCP client a creative brief. Compare vertical reference frames, choose an opening and turn the selected image into a motion test. The bridge uses the Google Flow account signed in to Chrome and saves the results on your computer.
 
-**[Download the latest ZIP](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/flow-local-bridge.zip)** · [Installation](#installation) · [Ask in plain language](#ask-in-plain-language) · [Optional MCP](#mcp-for-agents) · [Releases](https://github.com/ArielleTolome/google-flow-local-bridge/releases) · [Report a problem](https://github.com/ArielleTolome/google-flow-local-bridge/issues)
+**[Download the latest ZIP](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/flow-local-bridge.zip)** · [Installation](#installation) · [Ask in plain language](#ask-in-plain-language) · [CLI](#flow-cli) · [Updates](#automatic-updates) · [Optional MCP](#mcp-for-agents) · [Releases](https://github.com/ArielleTolome/google-flow-local-bridge/releases) · [Report a problem](https://github.com/ArielleTolome/google-flow-local-bridge/issues)
 
 **Quick start** — Extract the ZIP, [run Start](#installation), approve the extension in Chrome and open the folder in your AI assistant. Ask **“Is Flow ready?”** The five included skills cover connection checks, images, video, vertical edits and creative tests.
 
@@ -52,7 +52,7 @@ This earlier video covers Chrome at **0:18** and the connection check at **0:35*
 | Windows | Double-click **Start.cmd**. If file extensions are hidden, choose the Windows Command Script. |
 | Linux | Open a terminal in the extracted folder and run `sh Start.command`. |
 
-The first run downloads and checks the installer, prepares the runtime and media tools in `.flow`, and starts the local queue. Allow a few minutes and keep the window open until you see the result. You can close it afterward. No administrator access, separate package installs or Google API keys are needed for the skills. Running Start again checks the connection without creating a job.
+Release installs check for [automatic updates](#automatic-updates) when you open Start. The first run downloads and checks the installer, prepares the runtime and media tools in `.flow`, and starts the local queue. Allow a few minutes and keep the window open until you see the result. You can close it afterward. No administrator access, separate package installs or Google API keys are needed for the skills. Running Start again checks the connection without creating a job.
 
 **Already connected?** When you see **Ready**, go straight to [the skills](#ask-in-plain-language). **No Flow tab connected** means the local tools are running and the browser needs attention.
 
@@ -103,6 +103,47 @@ The creative skills keep production notes outside the artwork. They skip AI and 
 - Chrome grants broad debugger and download access. The bridge attaches to the requesting Flow tab, checks the job, prompt and focused button, clicks Generate and detaches. You may see a debugging banner. Keep DevTools closed on the tab. The extension can observe downloads, runs on Flow and Flow Music and talks to `127.0.0.1:18961`. Keep that port local and use a trusted computer.
 
 </details>
+
+## Flow CLI
+
+Run these commands inside the extracted bridge folder. On Mac or Linux use `./flow` (or `sh flow` if the executable bit was lost). In Windows PowerShell use `.\flow.cmd`. The CLI uses the same local tools, job IDs, output folder and credit limits as MCP. No global install or API key is needed.
+
+```sh
+./flow --help
+./flow status
+./flow image --model "Nano Banana 3" --aspect 9:16 --prompt "Iced coffee in morning light"
+./flow job IMAGE_JOB_ID --wait
+./flow video --seconds 3 --aspect 9:16 --first-frame-job-id IMAGE_JOB_ID --prompt "Ice shifts as milk swirls"
+./flow job VIDEO_JOB_ID --wait
+```
+
+Replace the placeholders with the returned IDs. Only use a reference after its status is `ok`. Omit `--first-frame-job-id` for text-to-video. For Veo use `--model veo-3.1-lite-low --seconds 8` and omit resolution. A positive quote stops a default request. Only approve paid work with an explicit `--max-credits` within the [host limit](#mcp-for-agents).
+
+**Claude Code and Codex.** Open the extracted folder and ask “Use the Flow CLI to check whether my project is ready. Don’t generate anything.” For agent input, send one UTF-8 JSON object on stdin to `image --json`, `video --json`, `job --json` or `collect --json` using the [MCP argument names](#mcp-for-agents). Keep variable prompts out of shell strings.
+
+```sh
+./flow image --json < request.json
+```
+
+A request file contains a single object like `{"prompt":"A yellow mug on a blue desk","aspect":"4:5","max_credits":0}`. In PowerShell, use `Get-Content -Raw request.json | .\flow.cmd image --json` with UTF-8 output encoding. Successful calls print JSON. Check `ready` on status, then poll with `job`. The `--wait` option polls every 10 seconds for up to 10 minutes. Inspect the returned status even on exit code 0. A pending job can be polled again using its original ID.
+
+For a missing download, check History and active jobs first. Use `./flow collect --kind image --prompt "EXACT ORIGINAL PROMPT"` once when the result already exists and no matching job is active. Use `--kind video` for MP4s. This collects existing media without requesting a new generation.
+
+## Automatic updates
+
+Starting with the v0.10.0 release ZIP, **opening Start with no arguments** checks this repository’s latest public GitHub Release at most once per day. When idle, the bridge downloads a newer package, verifies its SHA-256 against GitHub’s asset digest and checks the file inventory before replacing managed files. No background scheduler is installed. Ordinary CLI, skill and MCP requests do not trigger updates. Updates never submit Flow jobs.
+
+| Inside the extracted folder | Action |
+|---|---|
+| `./flow --version` | Show the installed release, including any build suffix |
+| `./flow update --check` | Compare with GitHub without installing |
+| `./flow update` | Check and apply a newer release now |
+| `./flow update --auto off` | Disable the daily check before opening Start |
+| `./flow update --auto on` | Enable checks on subsequent starts |
+
+Use `.\flow.cmd` in Windows PowerShell. The updater skips busy queues and refuses to overwrite locally edited files that a release would replace. It leaves your shots, job history, runtime and preferences in place. If offline or busy, use the manual update command when ready. If an update is interrupted, preserve the contents of `.flow/updating` for recovery and avoid submitting new jobs until the installation is consistent.
+
+**After an update**, reload Flow Local Bridge at `chrome://extensions`, refresh your Flow tab, run Start again and reconnect your agent. Chrome controls activation of unpacked extension changes. Keep the original install location. For versions before v0.10.0, finish jobs and stop the old queue, then install the [current ZIP](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/flow-local-bridge.zip) once using the [installation guide](#installation). Keep your previous outputs. Git checkouts use Git for updates.
 
 ## First image
 
@@ -372,7 +413,7 @@ The optional `setup` command opens a separate Chrome profile in `~/.flow-chrome`
 
 Keep the installation folder private. Queue state includes local paths and prompts in `queue_state.json`. The latest project is saved in `last_urls.json`. Logs are in `~/Library/Logs/flow-ext/queue.log` on macOS or `~/.flow-chrome/queue.log` elsewhere. Do not distribute these files.
 
-To update, finish jobs, stop the queue, update files in place including both hidden skill folders, reload the extension at `chrome://extensions`, refresh the project and run `check`. To uninstall, remove the extension, stop the queue process and remove the optional login agent if installed. On macOS the optional agent is `~/Library/LaunchAgents/com.flow-local-bridge.queue.plist`. Unload it with `launchctl unload -w ~/Library/LaunchAgents/com.flow-local-bridge.queue.plist` before removing it. Keep any profile and output files you still need. The launcher’s runtime and downloads live in `.flow`. Remove that folder with the bridge when uninstalling.
+For upgrades see [Automatic updates](#automatic-updates). To uninstall, remove the extension, stop the queue process and remove the optional login agent if installed. On macOS the optional agent is `~/Library/LaunchAgents/com.flow-local-bridge.queue.plist`. Unload it with `launchctl unload -w ~/Library/LaunchAgents/com.flow-local-bridge.queue.plist` before removing it. Keep any profile and output files you still need. The launcher’s runtime and downloads live in `.flow`. Remove that folder with the bridge when uninstalling.
 
 ## Tests and releases
 
@@ -385,4 +426,4 @@ node --test test_extension.cjs
 
 For the optional MCP tests run `uv run --no-project --python 3.12 --with-requirements flow_mcp.py python -m unittest -v mcp_tests`. Node is only needed for the worker tests. The tests use a temporary queue and simulated Chrome APIs. They do not contact Google or consume Flow credits.
 
-Each push to `main` checks the launcher on Windows, macOS and Linux, packages a clean ZIP, runs the tests against its extracted contents and publishes a GitHub Release if they pass. The first release for each Chrome manifest version uses a tag such as `v0.3.0`. Further pushes with the same manifest version get a unique build suffix, such as `v0.3.0+build.2`. Release notes list the commits in each update. Unpacked extensions require a manual update using the steps above.
+Each push to `main` checks the launcher on Windows, macOS and Linux, packages a clean ZIP, runs the tests against its extracted contents and publishes a GitHub Release if they pass. The first release for each Chrome manifest version uses a tag such as `v0.3.0`. Further pushes with the same manifest version get a unique build suffix, such as `v0.3.0+build.2`. Release notes list the commits in each update. After the update, reload the unpacked extension in Chrome.

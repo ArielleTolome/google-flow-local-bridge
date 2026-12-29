@@ -5,7 +5,7 @@ description: Generate video through Google Flow Local Bridge from text or a prev
 
 # Flow video
 
-Prefer the google-flow MCP tools. Without MCP, work in the folder containing the Start launchers (the flow-local-bridge subfolder in a source checkout). Run `sh Start.command flow_status` on Mac or Linux, or `.\Start.cmd flow_status` on Windows. For other tools replace the last word with the tool name and send one UTF-8 JSON object on stdin. Never interpolate prompts into shell commands.
+Prefer the google-flow MCP tools. For CLI access, work in the folder containing Start (the flow-local-bridge subfolder in a source checkout). Run `./flow status` on Mac or Linux, or `.\flow.cmd status` in Windows PowerShell. For other tools, remove the `flow_` prefix and use `--json`, e.g. `./flow image --json` or `./flow job --json`. Send one UTF-8 JSON object via stdin. Never interpolate prompt text into a shell command.
 
 1. For a plan, give a motion brief without submitting. For a requested clip, check `flow_status`. If not ready, explain what to fix. Use only the explicitly authorized credit cap within the host limit, otherwise zero. Do not raise either limit or submit again after an uncertain result.
 2. For an option like B, look up its image job ID in the conversation and confirm `flow_job` returned ok. If ambiguous, ask which still. A path alone is not an ID. To recover an existing Flow still by prompt use `flow_collect` with kind image and wait for ok. Never silently substitute a different image or upload a local file.

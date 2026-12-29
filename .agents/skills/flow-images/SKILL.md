@@ -5,7 +5,7 @@ description: Make images with Google Flow Local Bridge. Use for product photos, 
 
 # Flow images
 
-Prefer the google-flow MCP tools. Without MCP, work in the folder containing the Start launchers (the flow-local-bridge subfolder in a source checkout). Run `sh Start.command flow_status` on Mac or Linux, or `.\Start.cmd flow_status` on Windows. For other tools replace the last word with the tool name and send the same arguments as one UTF-8 JSON object on stdin. Never interpolate prompt text into a shell command.
+Prefer the google-flow MCP tools. For CLI access, work in the folder containing Start (the flow-local-bridge subfolder in a source checkout). Run `./flow status` on Mac or Linux, or `.\flow.cmd status` in Windows PowerShell. For other tools, remove the `flow_` prefix and use `--json`, e.g. `./flow image --json` or `./flow job --json`. Send one UTF-8 JSON object via stdin. Never interpolate prompt text into a shell command.
 
 1. For planning requests, draft the brief only. For generation, check `flow_status`. If not ready, report the next step and stop. Default to zero credits. Only use a positive per-image cap explicitly approved for the requested count and within the host limit.
 2. Respect the requested count and format. Default to one image. For vertical ads use 9:16. For hook comparisons keep the audience, product, setting and lighting fixed. Change one element per shot and give each prompt a distinct opening. Use filenames or the reply for option letters and review notes. Do not add AI or dramatization labels to the artwork.

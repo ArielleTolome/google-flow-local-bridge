@@ -135,7 +135,15 @@ if __name__ == "__main__":
     if len(sys.argv) == 1 or sys.argv[1:] == ["mcp"]:
         server.run(transport="stdio")
     elif sys.argv[1:] == ["check"]:
-        sys.exit(flow.main())
+        import flow_update
+        if not flow_update.on_start():
+            sys.exit(flow.main())
+    elif sys.argv[1:2] == ["cli"]:
+        import flow_cli
+        try:
+            print(json.dumps(flow_cli.main(sys.argv[2:], run_tool)))
+        except (ToolError, OSError, ValueError) as error:
+            sys.exit(json.dumps({"error": str(error)}))
     elif len(sys.argv) == 2 and sys.argv[1] in ("flow_status", "flow_image", "flow_video", "flow_job", "flow_collect"):
         try:
             payload = "" if sys.argv[1] == "flow_status" else sys.stdin.buffer.read().decode("utf-8-sig")

@@ -5,7 +5,7 @@ description: Check if Google Flow is ready, troubleshoot the Chrome bridge, trac
 
 # Check Flow
 
-Use the google-flow MCP tools. Without MCP, work in the folder containing the Start launchers (the flow-local-bridge subfolder in a source checkout). Run `sh Start.command flow_status` on Mac or Linux, or `.\Start.cmd flow_status` on Windows. For other tools replace the last word with the tool name and pass one UTF-8 JSON object on stdin. Keep user text out of shell commands.
+Prefer the google-flow MCP tools. For CLI access, work in the folder containing Start (the flow-local-bridge subfolder in a source checkout). Run `./flow status` on Mac or Linux, or `.\flow.cmd status` in Windows PowerShell. For other tools, remove the `flow_` prefix and use `--json`, e.g. `./flow image --json` or `./flow job --json`. Send one UTF-8 JSON object via stdin. Never interpolate prompt text into a shell command. Use `./flow update --check` for an explicit update check. Run `./flow update` only when asked to install and the queue is idle. Report any reload instructions.
 
 - For a connection check, call `flow_status` only. Report readiness, the per-job credit cap and any next action in plain language. Never generate to test a connection.
 - If disconnected, check that the unpacked extension is enabled in the intended profile, one project is open in All media, and the tab has been refreshed. If paused, review pending jobs before any resume. Let the user handle authentication, rights notices and permissions.

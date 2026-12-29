@@ -11,6 +11,7 @@ from mcp import Client, StdioServerParameters
 
 import flow_ext as flow
 import flow_mcp as bridge
+import flow_cli
 from test_flow import QueueFixture
 
 
@@ -36,6 +37,26 @@ class AgentTest(QueueFixture):
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn("host limit", refused.stderr)
         self.assertNotIn("Traceback", refused.stderr)
+
+    def test_flow_cli(self):
+        def run(*args):
+            return flow_cli.main(args, bridge.run_tool)
+        self.assertTrue(run("status")["ready"])
+        with self.assertRaisesRegex(bridge.ToolError, "host limit"):
+            run("video", "--prompt", "refuse", "--seconds", "3", "--max-credits", "1")
+        self.assertFalse(flow.ORDER)
+        image = run("image", "--prompt", "O'Brien’s café", "--model", "Nano Banana 3", "--aspect", "4:5")
+        jid = image["job_id"]
+        self.assertEqual(run("job", jid)["status"], "queued")
+        self.assertEqual(flow.JOBS[jid]["spec"]["model"], "Nano Banana 3")
+        with patch("flow_cli.time.sleep", side_effect=lambda _: flow.settle(flow.JOBS[jid], "ok", "")):
+            self.assertEqual(run("job", jid, "--wait")["status"], "ok")
+        with patch("sys.stdin") as stdin:
+            stdin.buffer.read.return_value = b'{"prompt":"ice & milk","seconds":3}'
+            video = run("video", "--json")
+        self.assertEqual(flow.JOBS[video["job_id"]]["spec"]["max_credits"], 0)
+        old = run("collect", "--kind", "image", "--prompt", "already made")
+        self.assertEqual(flow.JOBS[old["job_id"]]["status"], "submitted")
 
     def test_protocol(self):
         async def run():

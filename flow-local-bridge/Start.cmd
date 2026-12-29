@@ -20,12 +20,13 @@ set "UV_CACHE_DIR=%CD%\.flow\cache"
 set "UV_PYTHON_INSTALL_DIR=%CD%\.flow\runtime"
 if "%~1"=="" (
     .flow\uv.exe run --no-config --managed-python --python 3.12 --script flow_mcp.py check
+    if errorlevel 1 (pause & exit /b 1)
+    pause
+    exit /b 0
 ) else (
     .flow\uv.exe run --no-config --managed-python --python 3.12 --script flow_mcp.py %*
+    exit /b
 )
-set "result=%errorlevel%"
-if "%~1"=="" pause
-exit /b %result%
 :failed
 echo Setup failed. Check your connection and that the folder is writable. 1>&2
 if "%~1"=="" pause

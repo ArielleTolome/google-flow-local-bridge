@@ -1,0 +1,61 @@
+"""Shell interface to the same five tools used by MCP."""
+import argparse
+import json
+import sys
+import time
+
+import flow_update
+
+
+def main(argv, run_tool):
+    parser = argparse.ArgumentParser(prog="flow", description="Google Flow Local Bridge • results are JSON")
+    parser.add_argument("--version", action="version", version=flow_update.version())
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("status", help="check readiness and the host credit limit")
+    update = commands.add_parser("update", help="install the latest verified release when idle")
+    modes = update.add_mutually_exclusive_group()
+    modes.add_argument("--check", action="store_true", help="check for updates without installing")
+    modes.add_argument("--auto", choices=["on", "off"], help="set automatic updates on Start")
+
+    for command, help_text in (("image", "create a PNG"), ("video", "create an MP4"),
+                               ("job", "look up an ID"), ("collect", "recover an existing result")):
+        cmd = commands.add_parser(command, help=help_text, argument_default=argparse.SUPPRESS,
+                                  allow_abbrev=False)
+        cmd.add_argument("--json", action="store_true", help="read tool arguments from UTF-8 stdin instead of flags")
+        if command == "job":
+            cmd.add_argument("job_id", nargs="?")
+            cmd.add_argument("--wait", action="store_true", help="poll for up to 10 minutes, without resubmitting")
+            continue
+        cmd.add_argument("--prompt", help="prompt text (use --json for agent input)")
+        if command == "collect":
+            cmd.add_argument("--kind", choices=["image", "video"])
+            continue
+        cmd.add_argument("--model", help="image menu name or video model ID")
+        cmd.add_argument("--aspect", help="native Flow ratio, e.g. 9:16")
+        cmd.add_argument("--max-credits", type=int, help="per-job cap, default 0")
+        if command == "image":
+            cmd.add_argument("--crop-to", help="optional local center crop, e.g. 191:100")
+        else:
+            cmd.add_argument("--seconds", type=int, help="required duration in seconds")
+            cmd.add_argument("--resolution", choices=["360p", "720p", "1080p"], help="Omni only")
+            cmd.add_argument("--first-frame-job-id", help="completed image job ID")
+
+    args = vars(parser.parse_args(argv))
+    command = args.pop("command")
+    if command == "update":
+        return flow_update.update(**args)
+    wait = args.pop("wait", False)
+    if args.pop("json", False):
+        if args:
+            parser.error("use --json or command arguments, not both")
+        payload = sys.stdin.buffer.read().decode("utf-8-sig")
+        if not payload.strip():
+            parser.error("expected a JSON object on stdin")
+    else:
+        payload = json.dumps(args)
+    deadline = time.monotonic() + 600
+    while True:
+        result = run_tool("flow_" + command, payload)
+        if not wait or result["status"] not in ("queued", "running", "submitted") or time.monotonic() >= deadline:
+            return result
+        time.sleep(10)

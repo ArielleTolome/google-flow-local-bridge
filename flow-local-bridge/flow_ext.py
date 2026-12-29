@@ -35,6 +35,9 @@ TAB_GONE = 5 * 60  # ... and its half-prepared job goes back in line (a throttle
 COLLECT_CMDS = ("tiles", "tile:", "grab:", "grabp:")  # probe commands the collecting tab answers
 HERE = Path(__file__).resolve().parent
 EXT = HERE / "extension"
+RELEASE = HERE / "bridge-release.json"
+UPDATE_LOCK = HERE / ".flow" / "updating"
+STARTED_RELEASE = RELEASE.read_bytes() if RELEASE.is_file() else None
 LOCK = threading.Lock()
 JOBS, ORDER = {}, []
 SITES = ("video", "music")  # flow.google.com (Flow video) and www.flowmusic.app (Flow Music); a tab polls as its site
@@ -554,7 +557,13 @@ def make_job(spec, project):
     return job
 
 
+def release_changed():
+    return STARTED_RELEASE is not None and RELEASE.read_bytes() != STARTED_RELEASE
+
+
 def enqueue(specs):
+    if UPDATE_LOCK.exists() or release_changed():
+        raise ValueError("Bridge update in progress. Run Start again when it finishes.")
     if not isinstance(specs, list) or not specs:
         raise ValueError("jobs must be a nonempty array")
     projects = {s["project"] for _, s in live_tabs("video") if s.get("project") and (s.get("grid") or s.get("busy"))}
@@ -1058,7 +1067,16 @@ def main():
         with LOCK:
             note(f"queue serving on 127.0.0.1:{PORT}")
             load_queue()
-        server.serve_forever()
+        # A completed update retires the idle queue. The next launcher starts the new code.
+        server.timeout = 1
+        with server:
+            while True:
+                server.handle_request()
+                if release_changed() and not UPDATE_LOCK.exists():
+                    with LOCK:
+                        if not any(j["status"] in ("queued", "running", "submitted") or awaiting(j, time.time())
+                                   for j in JOBS.values()):
+                            break
     elif cmd == "setup":
         return setup_flow()
     elif cmd in ("health", "check"):
