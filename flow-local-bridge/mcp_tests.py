@@ -42,6 +42,7 @@ class AgentTest(QueueFixture):
         def run(*args):
             return flow_cli.main(args, bridge.run_tool)
         self.assertTrue(run("status")["ready"])
+        self.assertEqual(run("diagnostics")["bridge"], flow.EXT_VERSION)
         with self.assertRaisesRegex(bridge.ToolError, "host limit"):
             run("video", "--prompt", "refuse", "--seconds", "3", "--max-credits", "1")
         self.assertFalse(flow.ORDER)
@@ -65,7 +66,7 @@ class AgentTest(QueueFixture):
             async with Client(params, mode="legacy") as client:
                 tools = await client.list_tools()
                 self.assertEqual({t.name for t in tools.tools},
-                                 {"flow_status", "flow_job", "flow_image", "flow_video", "flow_collect"})
+                                 {"flow_status", "flow_diagnostics", "flow_job", "flow_image", "flow_video", "flow_collect"})
                 result = await client.call_tool("flow_video", {"prompt": "x", "seconds": 3, "max_credits": 9})
                 self.assertTrue(result.is_error)
                 self.assertIn("host limit", result.content[0].text)

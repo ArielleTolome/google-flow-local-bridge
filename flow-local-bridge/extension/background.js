@@ -42,18 +42,26 @@ async function nextDownload(host, {since, kind, timeout = 180000}) {
 // Only submit a checked job, on the exact document that prepared it. Never accept arbitrary CDP commands.
 async function generate(sender, id, query) {
   const target = {tabId: sender.tab.id};
-  await chrome.debugger.attach(target, '1.3');
+  let attached = false, beforeSubmit = true;
   try {
+    await chrome.debugger.attach(target, '1.3');
+    attached = true;
+    // Let focus handlers (including overlays) run before hit-testing, without activating the tab.
+    await chrome.debugger.sendCommand(target, 'Emulation.setFocusEmulationEnabled', {enabled: true});
     // Chrome's debugger banner can resize the viewport before the button hit test.
     await new Promise(resolve => setTimeout(resolve, 350));
     const ready = await chrome.tabs.sendMessage(target.tabId, {type: 'confirm', id}, {documentId: sender.documentId});
-    if (!ready) throw Error('The Flow prompt or Generate button changed.');
+    if (ready?.error) throw Object.assign(Error('Generate check failed: ' + ready.error), {reason: ready.error});
+    if (!Number.isFinite(ready?.x) || !Number.isFinite(ready?.y)) throw Error('No valid Generate target.');
+    beforeSubmit = false;
     await call('POST', '/ext/submitted/' + id + query, {});
     const click = {x: ready.x, y: ready.y, button: 'left', clickCount: 1};
     await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {...click, type: 'mousePressed', buttons: 1});
     await chrome.debugger.sendCommand(target, 'Input.dispatchMouseEvent', {...click, type: 'mouseReleased'});
+  } catch (error) {
+    throw Object.assign(error, {beforeSubmit, reason: error.reason || (beforeSubmit ? 'debugger' : 'submission')});
   } finally {
-    await chrome.debugger.detach(target).catch(() => {});
+    if (attached) await chrome.debugger.detach(target).catch(() => {});
   }
 }
 
@@ -89,6 +97,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     const site = host === 'flow.google.com' ? 'video' : 'music';
     const query = `?site=${site}&tab=${sender.tab.id}`;
     switch (msg.type) {
+      case 'delay':
+        if (!Number.isFinite(msg.ms) || msg.ms < 0 || msg.ms > 20000) throw Error('Invalid delay');
+        return new Promise(resolve => setTimeout(resolve, msg.ms));
       case 'poll': {
         const version = chrome.runtime.getManifest().version;
         const state = await call('POST', '/ext/state' + query, {...msg.state, version});
@@ -104,10 +115,12 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         return generate(sender, msg.id, query);
       case 'submitted': return call('POST', '/ext/submitted/' + msg.id + query, {});
       case 'declined': return call('POST', '/ext/declined' + query, {text: msg.text});
-      case 'beat': return call('POST', '/ext/state' + query, msg.state);
+      case 'beat': return call('POST', '/ext/state' + query, {...msg.state, version: chrome.runtime.getManifest().version});
       case 'result': return call('POST', '/ext/result/' + msg.id + query, msg.result);
     }
     throw Error('Unknown message ' + msg.type);
-  })().then(r => reply({ok: true, value: r}), e => reply({ok: false, error: String(e.message || e)}));
+  })().then(r => reply({ok: true, value: r}), e => reply({
+    ok: false, error: String(e.message || e), beforeSubmit: e.beforeSubmit, reason: e.reason
+  }));
   return true;
 });

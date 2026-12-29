@@ -1,6 +1,7 @@
 """Offline checks. No browser, real queue or credits required."""
 import base64
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -16,6 +17,9 @@ class QueueFixture(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
+        reports = patch.object(flow.reports, "ROOT", self.root / "issues")
+        reports.start()
+        self.addCleanup(reports.stop)
         server = flow.ThreadingHTTPServer(("127.0.0.1", 0), flow.Handler)
         self.addCleanup(server.server_close)
         state = dict(flow.STATE, tabs={"video": {}, "music": {}}, log=[], declines=[], paused=None)
@@ -31,6 +35,122 @@ class QueueFixture(unittest.TestCase):
 
     def tab(self, tab, project):
         flow.api("POST", "/ext/state?tab=" + tab, {"grid": True, "ready": True, "project": project})
+
+
+class ReportingTest(QueueFixture):
+    def setUp(self):
+        super().setUp()
+        for replacement in (patch.dict(os.environ, {"UV_OFFLINE": "0"}),
+                            patch.multiple(flow.reports, LAST={}, NEXT_SEND={})):
+            replacement.start()
+            self.addCleanup(replacement.stop)
+
+    def test_relay_without_github(self):
+        reports = flow.reports
+        with patch.object(reports, "github") as github, patch.object(reports, "relay") as post:
+            self.assertTrue(reports.configure("on")["relay"])
+            reports.record("queue")
+            post.side_effect = TimeoutError()
+            with self.assertRaises(TimeoutError):
+                reports.deliver()
+            batch = post.call_args.args[0]
+            self.assertEqual(len(batch[0]["id"]), 32)
+            self.assertEqual(reports.status()["pending"], 1)
+            post.side_effect = None
+            post.return_value = 22
+            reports.deliver()
+            self.assertEqual(post.call_args.args[0], batch)
+            self.assertTrue(reports.status()["last_issue"].endswith("/22"))
+            self.assertEqual(reports.status()["pending"], 0)
+            github.assert_not_called()
+
+    def test_truncated_response_keeps_worker_and_report(self):
+        reports = flow.reports
+        reports.configure("on")
+        reports.record("queue")
+        with patch.object(reports, "relay", side_effect=reports.http.client.IncompleteRead(b"")), \
+                patch.object(reports.time, "sleep", side_effect=InterruptedError) as sleep:
+            with self.assertRaises(InterruptedError):
+                reports.watch()
+            sleep.assert_called_once_with(300)
+        self.assertEqual(reports.status()["pending"], 1)
+
+    def test_public_report_and_repeat_comment(self):
+        reports = flow.reports
+        with patch.object(reports, "github", return_value=[]) as github:
+            reports.record("queue")
+            self.assertFalse(reports.status()["pending"])
+            reports.configure("on")
+            (reports.ROOT / "relay").unlink()  # Existing v0.12.1 installation.
+            self.tab("1", "private-project")
+            jid, = flow.enqueue([self.image])
+            flow.api("GET", "/ext/poll?tab=1")
+            flow.api("POST", f"/ext/result/{jid}?tab=1", {
+                "status": "failed", "stage": "confirm", "reason": "occluded",
+                "detail": "SECRET https://private.invalid @someone", "cleared": True})
+            self.assertEqual(reports.status()["pending"], 1)
+            github.side_effect = [[], {"number": 7}]
+            reports.deliver()
+            endpoint, issue = github.call_args.args
+            self.assertEqual(endpoint, reports.ISSUES)
+            self.assertIn("image / confirm / occluded", issue["title"])
+            self.assertIn("Draft cleared", issue["body"])
+            for private in ("SECRET", "private", "@someone", jid, "glass pear", self.image["out"]):
+                self.assertNotIn(private, json.dumps(issue))
+            self.assertIn("/issues/7", flow.diagnostics()["github_reports"]["last_issue"])
+            for _ in range(2):
+                reports.record("occluded", flow.JOBS[jid])
+            reports.deliver()
+            self.assertEqual(reports.status()["pending"], 2)
+            reports.NEXT_SEND.clear()
+            github.side_effect = [[dict(issue, number=7)], [], {"id": 123}]
+            reports.deliver()
+            endpoint, comment = github.call_args.args
+            self.assertEqual(endpoint, reports.ISSUES + "/7/comments")
+            self.assertEqual(comment["body"].count("<!-- flow-bridge:"), 2)
+            self.assertFalse(reports.status()["pending"])
+
+    def test_timeout_after_post_and_restart(self):
+        reports = flow.reports
+        with patch.object(reports, "github", return_value=[]) as github:
+            reports.configure("on")
+            (reports.ROOT / "relay").unlink()  # Existing v0.12.1 installation.
+            reports.record("queue")
+            github.side_effect = [[], TimeoutError()]
+            with self.assertRaises(TimeoutError):
+                reports.deliver()
+            issue = github.call_args.args[1]
+            self.assertEqual(reports.status()["pending"], 1)
+            github.reset_mock()
+            github.side_effect = [[dict(issue, number=8)], []]
+            reports.deliver()
+            self.assertEqual(github.call_count, 2)
+            self.assertEqual(reports.status()["pending"], 0)
+            self.assertTrue(reports.status()["last_issue"].endswith("/8"))
+
+    def test_offline_cancel_disabled_and_corrupt_file(self):
+        reports = flow.reports
+        with patch.object(reports, "github", return_value=[]) as github:
+            reports.configure("on")
+            (reports.ROOT / "relay").unlink()  # Existing v0.12.1 installation.
+            flow.enqueue([self.image])
+            flow.api("POST", "/api/cancel", {"outs": [self.image["out"]]})
+            self.assertFalse(reports.status()["pending"])
+            reports.record("update")
+            github.reset_mock()
+            with patch.dict(os.environ, {"UV_OFFLINE": "1"}):
+                reports.deliver()
+            path, = reports.ROOT.glob("*.json")
+            event = json.loads(path.read_bytes())
+            path.write_text(json.dumps(dict(event, code="@someone SECRET")))
+            reports.deliver()
+            github.assert_not_called()
+            path.write_text(json.dumps(event))
+            reports.configure("off")
+            reports.record("queue")
+            reports.deliver()
+            github.assert_not_called()
+            self.assertEqual(reports.status()["pending"], 1)
 
 
 class BridgeTest(QueueFixture):
@@ -51,6 +171,33 @@ class BridgeTest(QueueFixture):
         health["tabs"]["video"].clear()
         self.assertIn("Load unpacked", flow.setup_issue(health))
         self.assertFalse(flow.ORDER)
+
+    def test_background_diagnostics_and_draft(self):
+        state = {"project": "private-project", "version": flow.EXT_VERSION, "ready": True,
+                 "grid": True, "hidden": True, "focused": False, "url": "https://flow.google.com/private"}
+        flow.api("POST", "/ext/state?tab=1", state)
+        jid, = flow.enqueue([self.image])
+        self.assertEqual(flow.api("GET", "/ext/poll?tab=1")["job"]["id"], jid)
+        flow.api("POST", f"/ext/result/{jid}?tab=1", {"status": "failed", "detail": "private detail",
+                 "stage": "confirm", "reason": "occluded", "cleared": True})
+        flow.api("POST", "/ext/state?tab=1", dict(state, ready=False, issue="draft"))
+        self.assertIn("Save or clear", flow.setup_issue(flow.api("GET", "/api/health")))
+        report = flow.api("GET", "/api/diagnostics")
+        job, = report["recent"]
+        self.assertEqual(job["reason"], "occluded")
+        self.assertTrue(job["hidden"] and job["cleared"])
+        self.assertFalse(job["focused"])
+        self.assertIn("elapsed_s", job)
+        self.assertEqual(report["counts"]["failed"], 1)
+        self.assertNotIn("marked_submitted", job)
+        for value in ("private", "glass pear", self.image["out"], jid):
+            self.assertNotIn(value, json.dumps(report))
+
+    def test_background_wake_does_not_request_foreground_on_mac(self):
+        with patch("sys.platform", "darwin"), patch.object(flow, "PROFILE", self.root), \
+                patch.object(flow, "cdp_get", return_value=[]), patch("subprocess.run") as launch:
+            flow.wake_tabs("music", background=True)
+            self.assertIn("-gna", launch.call_args.args[0])
 
     def test_reload_only_when_idle(self):
         def state(version, busy=False):

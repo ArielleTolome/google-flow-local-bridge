@@ -1,9 +1,10 @@
-"""Shell interface to the same five tools used by MCP."""
+"""Shell interface to the same tools used by MCP."""
 import argparse
 import json
 import sys
 import time
 
+import flow_reports
 import flow_update
 
 
@@ -12,10 +13,13 @@ def main(argv, run_tool):
     parser.add_argument("--version", action="version", version=flow_update.version())
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("status", help="check readiness and the host credit limit")
+    commands.add_parser("diagnostics", help="show a redacted local debug report")
+    reports = commands.add_parser("reports", help="control automatic public GitHub bug reports")
+    reports.add_argument("mode", choices=["on", "off", "status"], nargs="?", default="status")
     update = commands.add_parser("update", help="install the latest verified release when idle")
     modes = update.add_mutually_exclusive_group()
     modes.add_argument("--check", action="store_true", help="check for updates without installing")
-    modes.add_argument("--auto", choices=["on", "off"], help="set automatic updates on Start")
+    modes.add_argument("--auto", choices=["on", "off"], help="set automatic updates while idle")
 
     for command, help_text in (("image", "create a PNG"), ("video", "create an MP4"),
                                ("job", "look up an ID"), ("collect", "recover an existing result")):
@@ -42,6 +46,8 @@ def main(argv, run_tool):
 
     args = vars(parser.parse_args(argv))
     command = args.pop("command")
+    if command == "reports":
+        return flow_reports.configure(args["mode"])
     if command == "update":
         return flow_update.update(**args)
     wait = args.pop("wait", False)

@@ -24,6 +24,8 @@ import urllib.request, uuid, re, tempfile, plistlib, math
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import flow_reports as reports
+
 PORT = 18961
 OMNI_DEFAULT_RESOLUTION = "360p"
 MAX_RENDERING = 4  # video jobs generating on Flow at once (Generates stay 20-35 s apart; see the docstring)
@@ -35,7 +37,7 @@ TAB_GONE = 5 * 60  # ... and its half-prepared job goes back in line (a throttle
 COLLECT_CMDS = ("tiles", "tile:", "grab:", "grabp:")  # probe commands the collecting tab answers
 HERE = Path(__file__).resolve().parent
 EXT = HERE / "extension"
-EXT_VERSION = json.loads((EXT / "manifest.json").read_bytes())["version"]
+EXT_VERSION = reports.VERSION
 RELEASE = HERE / "bridge-release.json"
 UPDATE_LOCK = HERE / ".flow" / "updating"
 STARTED_RELEASE = RELEASE.read_bytes() if RELEASE.is_file() else None
@@ -108,8 +110,12 @@ def note(msg):
 
 
 def settle(job, status, detail):
+    job["finished"] = time.time()
     job["status"], job["detail"] = status, detail
     note(f"job {job['id'][:8]}: {status} {detail[:100]}")
+    if status in ("failed", "needs_review") and detail != "cancelled by hand":
+        tab = STATE["tabs"][job["site"]].get(job.get("tab"), {})
+        reports.record(reports.reason(job), job, tab.get("version"))
 
 
 def sweep(now):
@@ -123,6 +129,7 @@ def sweep(now):
             if now - tab.get("seen", 0) > TAB_GONE or (
                 not tab.get("busy") and now - job.get("started", now) > TAB_LIVE
             ):
+                reports.record("tab_disconnected", extension=tab.get("version"))
                 job["status"] = "queued"
                 note(f"job {job['id'][:8]}: its tab is gone before Generate; queued again")
     made = [JOBS[i] for i in ORDER if JOBS[i]["site"] == "video" and JOBS[i]["status"] == "submitted"
@@ -142,6 +149,57 @@ def sweep(now):
                 job["late"] = True
                 settle(job, "needs_review", f"no finished media in {PENDING_MAX // 60} min; it is still saved to this "
                                             f"file if Flow finishes it within {LATE_MAX // 3600} h of its Generate")
+
+
+TAB_ISSUES = {
+    "draft": "Save or clear the existing Flow prompt and attached media, then check again.",
+    "composer_missing": "Open All media and wait for the Flow prompt and Generate button.",
+    "occluded": "Close the menu or dialog covering Generate in Flow.",
+    "offscreen": "Resize the Flow window so Generate fits in the viewport.",
+}
+
+
+def job_counts():
+    return {status: sum(j["status"] == status for j in JOBS.values())
+            for status in ("queued", "running", "submitted", "ok", "failed", "needs_review")}
+
+
+def diagnostics():
+    """Allowlisted support snapshot. Never export arbitrary page text, paths, prompts or raw log lines."""
+    now = time.time()
+    tabs = []
+    for site in SITES:
+        for tab, state in live_tabs(site):
+            version = str(state.get("version", ""))
+            tabs.append({"site": site, "role": role_of(site, tab), "polled_s": round(now - state["seen"], 1),
+                         "extension": version if re.fullmatch(r"\d{1,5}\.\d{1,5}\.\d{1,5}", version) else None,
+                         "issue": state.get("issue"),
+                         **{k: bool(state.get(k)) for k in ("grid", "busy", "ready", "hidden", "focused", "interruption")}})
+    recent = []
+    for jid in reversed(ORDER[-25:]):
+        job = JOBS[jid]
+        item = {"id": jid[:8], "kind": job["spec"]["kind"], "status": job["status"]}
+        for key in ("hidden", "focused", "stage", "reason", "cleared"):
+            if key in job:
+                item[key] = job[key]
+        if "started" in job:
+            item["started_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(job["started"]))
+            if "finished" in job or job["status"] in ("running", "submitted"):
+                item["elapsed_s"] = round(job.get("finished", now) - job["started"], 1)
+        if "at" in job:
+            item["recover" if job.get("recover") else "marked_submitted"] = True
+        if job["status"] in ("failed", "needs_review") and "reason" not in item:
+            item["reason"] = reports.reason(job)
+        recent.append(item)
+    last_check = HERE / ".flow" / "update-check"
+    return {"bridge": EXT_VERSION, "platform": sys.platform, "paused": bool(STATE["paused"]),
+            "github_reports": reports.status(),
+            "auto_update": STARTED_RELEASE is not None and not (HERE / ".flow" / "no-auto-update").exists()
+                           and os.environ.get("UV_OFFLINE") != "1",
+            "last_check_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(last_check.stat().st_mtime))
+                              if last_check.is_file() else None,
+            "captured_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
+            "tabs": tabs, "recent": recent, "counts": job_counts()}
 
 
 def public(job):
@@ -211,13 +269,13 @@ def _find_chrome_win_or_linux():
     raise FileNotFoundError("Google Chrome not found")
 
 
-def open_site(site, url=None):
+def open_site(site, url=None, background=False):
     """Open the site's windows in the Flow Chrome (its own profile, throttling off, DevTools on CDP_PORT), starting it
     when it is not running: two for video (generator, collector), one for music. The URL opened."""
     url = url or last_url(site)
     PROFILE.mkdir(parents=True, exist_ok=True)
     if sys.platform == "darwin":
-        args = ["open", "-na", CHROME, "--args", f"--user-data-dir={PROFILE}", f"--remote-debugging-port={CDP_PORT}",
+        args = ["open", "-gna" if background else "-na", CHROME, "--args", f"--user-data-dir={PROFILE}", f"--remote-debugging-port={CDP_PORT}",
                 *CHROME_FLAGS, "--new-window", url]
         for n in range(2 if site == "video" else 1):
             if n:
@@ -227,6 +285,8 @@ def open_site(site, url=None):
         exe = _find_chrome_win_or_linux()
         args = [exe, f"--user-data-dir={PROFILE}", f"--remote-debugging-port={CDP_PORT}",
                 *CHROME_FLAGS, "--new-window", url]
+        if background:
+            args.insert(-1, "--start-minimized")
         for n in range(2 if site == "video" else 1):
             if n:
                 time.sleep(4)
@@ -239,7 +299,7 @@ def close_chrome():
     cdp_send(cdp_get("/json/version")["webSocketDebuggerUrl"], "Browser.close")
 
 
-def wake_tabs(site):
+def wake_tabs(site, background=False):
     """Bring a site's silent tabs back: reload them in the Flow Chrome, or open them there (starting it) when it has
     none. The result as one line."""
     host = SITE_HOSTS[site]
@@ -247,9 +307,9 @@ def wake_tabs(site):
         pages = [t for t in cdp_get("/json/list")
                  if t.get("type") == "page" and urllib.parse.urlparse(t.get("url", "")).hostname == host]
     except OSError:
-        return f"started the Flow Chrome on {open_site(site)}"
+        return f"started the Flow Chrome on {open_site(site, background=background)}"
     if not pages:
-        return f"opened {open_site(site)} in the Flow Chrome"
+        return f"opened {open_site(site, background=background)} in the Flow Chrome"
     for t in pages:
         cdp_send(t["webSocketDebuggerUrl"], "Page.reload")
     return (f"reloaded {len(pages)} {site} tab(s) in the Flow Chrome (if they stay silent: is the Flow Chrome "
@@ -353,17 +413,15 @@ def load_queue():
 
 
 def watchdog():
-    """Every 5 s. While jobs wait: keep the display awake (a dark screen makes Chrome treat the Flow window as hidden
-    and throttle it), and when no tab of their site polls (none open, or a dead or frozen page) open or reload it in
-    the Flow Chrome. With no work for IDLE_CLOSE (no job waiting or late, no tab busy, the queue not paused): close
-    the Flow Chrome."""
+    """Keep the system awake during jobs. Recover silent dedicated tabs and close idle Flow Chrome."""
     while True:
         time.sleep(5)
         now = time.time()
         with LOCK:
             busy = {s: any(JOBS[i]["site"] == s and JOBS[i]["status"] in ("queued", "running", "submitted")
                            for i in ORDER) for s in SITES}
-            silent = [s for s in SITES if PROFILE.exists() and busy[s] and not STATE["paused"] and not live_tabs(s)
+            dedicated = (PROFILE / "Local State").is_file()
+            silent = [s for s in SITES if dedicated and busy[s] and not STATE["paused"] and not live_tabs(s)
                       and now - WATCH["reloaded"][s] > DEAD_RELOAD_GAP]
             for s in silent:
                 WATCH["reloaded"][s] = now
@@ -375,17 +433,18 @@ def watchdog():
         awake = WATCH["caffeinate"]
         caff_bin = shutil.which("caffeinate") if sys.platform == "darwin" else None
         if caff_bin and any(busy.values()) and (awake is None or awake.poll() is not None):
-            WATCH["caffeinate"] = subprocess.Popen([caff_bin, "-d", "-i", "-w", str(os.getpid())])
+            WATCH["caffeinate"] = subprocess.Popen([caff_bin, "-i", "-w", str(os.getpid())])
         elif not any(busy.values()) and awake is not None:
             awake.terminate()
             awake.wait(timeout=5)
             WATCH["caffeinate"] = None
-        running = PROFILE.exists() and chrome_running()
+        running = dedicated and chrome_running()
         WATCH["chrome_since"] = (WATCH["chrome_since"] or now) if running else None
         for s in silent:
             try:
-                msg = wake_tabs(s)
+                msg = wake_tabs(s, background=True)
             except (OSError, subprocess.CalledProcessError) as e:
+                reports.record("watchdog")
                 msg = f"could not open or reload them: {e}"
             with LOCK:
                 note(f"watchdog: no {s} tab polling with work queued; {msg}")
@@ -394,6 +453,7 @@ def watchdog():
                 close_chrome()
                 msg = f"closed the Flow Chrome after {IDLE_CLOSE // 60} min without work"
             except OSError as e:
+                reports.record("watchdog")
                 msg = f"could not close the Flow Chrome: {e}"
             WATCH["chrome_since"] = None
             with LOCK:
@@ -603,6 +663,13 @@ def enqueue(specs):
     return ids
 
 
+class QueueServer(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError)):
+            reports.record("queue")
+        super().handle_error(request, client_address)
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -668,7 +735,8 @@ class Handler(BaseHTTPRequestHandler):
                         save_queue()
                         job = None
                     if job:
-                        job.update(status="running", tab=tab, started=now)
+                        job.update(status="running", tab=tab, started=now,
+                                   hidden=state.get("hidden") is True, focused=state.get("focused") is True)
                         save_queue()
                 want = [{"id": j["id"], "kind": j["spec"]["kind"], "prompt": j["spec"]["prompt"], "age": round(now - j["at"]),
                          "deep": bool(j.get("late") or j.get("recover"))}
@@ -688,9 +756,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not job["spec"]["frame_name"].startswith(hashlib.sha256(raw).hexdigest()):
                     return self.reply({"detail": "first_frame changed after queueing"}, 409)
                 return self.reply(None, raw=raw, ctype="application/octet-stream")
+            if p == "/api/diagnostics":
+                return self.reply(diagnostics())
             if p == "/api/health":
                 now = time.time()
-                keys = ("url", "version", "project", "grid", "ready", "busy", "hidden", "interruption")
+                keys = ("url", "version", "project", "grid", "ready", "busy", "hidden", "focused", "issue", "interruption")
                 tabs = {s: [{"tab": t, "role": role_of(s, t), "polled": round(now - st["seen"], 1),
                              **{k: st.get(k) for k in keys}} for t, st in live_tabs(s)] for s in SITES}
                 active = [JOBS[i] for i in ORDER if JOBS[i]["status"] in ("queued", "running", "submitted")]
@@ -700,9 +770,7 @@ class Handler(BaseHTTPRequestHandler):
                                    "closes_in": round(max(0.0, IDLE_CLOSE - (now - max(WATCH["busy_at"],
                                                                                       WATCH["chrome_since"]))))
                                    if WATCH["chrome_since"] else None,
-                                   "counts": {k: sum(JOBS[i]["status"] == k for i in ORDER)
-                                              for k in ("queued", "running", "submitted", "ok", "failed",
-                                                        "needs_review")},
+                                   "counts": job_counts(),
                                    "active": [{"status": j["status"], "site": j["site"], "out": Path(j["out"]).name,
                                                "age": round(now - j.get("at", now))} for j in active],
                                    "jobs": [public(JOBS[i]) for i in ORDER if JOBS[i]["status"] not in ("ok",)][-10:],
@@ -737,9 +805,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply({"detail": "invalid project id"}, 400)
                 if data.get("url") and not str(data["url"]).startswith(f"https://{SITE_HOSTS[site]}/"):
                     return self.reply({"detail": "invalid site URL"}, 400)
+                if not isinstance(data.get("issue"), str) or data["issue"] not in TAB_ISSUES:
+                    data.pop("issue", None)
                 tabs[tab] = {**data, "seen": now, "first": tabs.get(tab, {}).get("first", now)}
                 if data.get("interruption") and any(j["site"] == site and j["status"] in ("queued", "running", "submitted")
                                                     and j.get("project") == data.get("project") for j in JOBS.values()):
+                    if not STATE["paused"] and not data.get("busy"):
+                        reports.record("interrupted", extension=data.get("version"))
                     STATE["paused"] = str(data["interruption"])[:300]
                 # where the Flow Chrome opens next time: the project itself, not an open clip in it
                 url = f"https://{SITE_HOSTS[site]}/project/{data['project']}" if site == "video" and \
@@ -757,7 +829,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply({"reload": EXT_VERSION})
                 return self.reply({})
             if p == "/ext/log":
-                note(str(data.get("msg", "")))
+                message = str(data.get("msg", ""))
+                if message.startswith("Flow tab: "):
+                    reports.record("tab_error")
+                elif message.startswith("collector: ") and message.endswith("(try 3)"):
+                    reports.record("collector")
+                note(message)
                 return self.reply({})
             if p == "/ext/probe":
                 STATE["probe"] = data
@@ -800,6 +877,11 @@ class Handler(BaseHTTPRequestHandler):
                     status = "needs_review"
                 else:
                     status = "failed"
+                if data.get("stage") in ("prepare", "confirm", "accept"):
+                    job["stage"] = data["stage"]
+                    job["cleared"] = data.get("cleared") is True
+                    if data.get("reason") in reports.CHECK_ERRORS:
+                        job["reason"] = data["reason"]
                 if data.get("pause"):
                     STATE["paused"] = detail or "Flow interrupted the job"
                 settle(job, status, detail)
@@ -927,15 +1009,6 @@ def post_jobs(jobs):
     return api("POST", "/api/jobs", {"jobs": jobs})
 
 
-def tab_note():
-    """One stderr line on how the video tabs are laid out, when it slows a batch: one tab only, or a hidden one."""
-    tabs = api("GET", "/api/health")["tabs"]["video"]
-    hidden = [t["role"] for t in tabs if t.get("hidden")]
-    if hidden:
-        print(f"note: the {', '.join(hidden)} Flow tab is hidden and Chrome slows it: give it its own visible window",
-              file=sys.stderr, flush=True)
-
-
 def run_jobs(jobs_file, kind):
     """`image`/`video`/`music`: queue the jobs whose out is missing and wait; `collect`: look for their finished videos."""
     jobs = json.loads(Path(jobs_file).read_text(encoding="utf-8"))
@@ -973,8 +1046,6 @@ def run_jobs(jobs_file, kind):
         with e:
             print(json.dumps({"refused": json.load(e).get("detail")}, ensure_ascii=False), flush=True)
         return 2
-    if kind != "music":
-        tab_note()
     bad, pending = 0, list(ids)
     while pending:
         time.sleep(3)
@@ -1059,6 +1130,8 @@ def setup_issue(health):
                 return t["interruption"]
             if t.get("busy"):
                 return "The bridge is already working. Wait for it to finish and check again."
+            if t.get("issue") in TAB_ISSUES:
+                return TAB_ISSUES[t["issue"]]
             if t.get("grid") and t.get("ready"):
                 return None
     return "Finish sign-in and onboarding, close any open editor and refresh All media."
@@ -1069,12 +1142,28 @@ def main():
     if cmd == "serve":
         if os.name != "nt":
             os.umask(0o077)
-        server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+        server = QueueServer(("127.0.0.1", PORT), Handler)
+        original_hook = threading.excepthook
+
+        def thread_error(args):
+            if args.thread.name != "github-reports":
+                reports.record("queue")
+            original_hook(args)
+
+        threading.excepthook = thread_error
+        threading.Thread(target=reports.watch, name="github-reports", daemon=True).start()
         threading.Thread(target=watchdog, daemon=True).start()
         with LOCK:
             note(f"queue serving on 127.0.0.1:{PORT}")
-            load_queue()
-        # A completed update retires the idle queue. The next launcher starts the new code.
+            try:
+                load_queue()
+            except (OSError, ValueError, TypeError, KeyError):
+                reports.record("queue")
+                raise
+        if STARTED_RELEASE is not None:
+            import flow_update
+            threading.Thread(target=flow_update.watch, daemon=True).start()
+        # Close the socket before starting the updated queue on the same loopback port.
         server.timeout = 1
         with server:
             while True:
@@ -1084,6 +1173,7 @@ def main():
                         if not any(j["status"] in ("queued", "running", "submitted") or awaiting(j, time.time())
                                    for j in JOBS.values()):
                             break
+        os.execv(sys.executable, [sys.executable, str(HERE / "flow_ext.py"), "serve"])
     elif cmd == "setup":
         return setup_flow()
     elif cmd in ("health", "check"):

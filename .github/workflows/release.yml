@@ -32,7 +32,7 @@ jobs:
           $env:UV_CACHE_DIR = Join-Path $PWD '.flow/cache'
           $env:UV_PYTHON_INSTALL_DIR = Join-Path $PWD '.flow/runtime'
           $uv = if ($IsWindows) { './.flow/uv.exe' } else { './.flow/uv' }
-          & $uv run --no-config --no-project --managed-python --python 3.12 --with-requirements flow_mcp.py python -m unittest -v test_flow test_update mcp_tests
+          & $uv run --no-config --no-project --managed-python --python 3.12 --with-requirements flow_mcp.py python -m unittest -v test_flow test_update mcp_tests test_report_api
 
   release:
     needs: installer
@@ -57,7 +57,7 @@ jobs:
           git archive --format=tar \
             --prefix=flow-local-bridge/ --add-file=README.md HEAD:flow-local-bridge \
             extension/background.js extension/content.js extension/main.js extension/manifest.json \
-            Start.command Start.cmd flow flow.cmd flow_cli.py flow_update.py Flow-Handbook.pdf Flow-Installation-Guide.pdf \
+            Start.command Start.cmd flow flow.cmd flow_cli.py flow_update.py flow_reports.py Flow-Handbook.pdf Flow-Installation-Guide.pdf \
             examples/image.json examples/video.json examples/creative-brief.md \
             flow_ext.py flow_mcp.py verify_clips.py menubar/flow.10s.py test_flow.py test_update.py mcp_tests.py test_extension.cjs | tar -x -C "$RUNNER_TEMP/stage"
           git archive --prefix=flow-local-bridge/ HEAD .agents/skills/flow-check .agents/skills/flow-images .agents/skills/flow-video .agents/skills/flow-reels .agents/skills/flow-experiments .agents/skills/flow-drama | tar -x -C "$RUNNER_TEMP/stage"

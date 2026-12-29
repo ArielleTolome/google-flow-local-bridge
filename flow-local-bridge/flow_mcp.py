@@ -45,6 +45,16 @@ def flow_status() -> dict[str, object]:
 
 
 @server.tool()
+def flow_diagnostics() -> dict[str, object]:
+    """Read local tab health and recent job telemetry without prompts, URLs or paths."""
+    try:
+        return flow.api("GET", "/api/diagnostics")
+    except HTTPError as exc:
+        exc.close()
+        raise ToolError("Restart the queue from the updated bridge folder for diagnostics.") from exc
+
+
+@server.tool()
 def flow_job(job_id: JobId) -> dict[str, str]:
     """Get an MCP job's status, detail and output path on the Chrome host. Only ok is complete."""
     if not re.fullmatch(r"[0-9a-f]{32}", job_id):
@@ -136,19 +146,20 @@ if __name__ == "__main__":
         server.run(transport="stdio")
     elif sys.argv[1:] == ["check"]:
         import flow_update
-        if not flow_update.on_start():
-            sys.exit(flow.main())
+        if flow_update.on_start():
+            os.execv(sys.executable, [sys.executable, str(flow.HERE / "flow_ext.py"), "check"])
+        sys.exit(flow.main())
     elif sys.argv[1:2] == ["cli"]:
         import flow_cli
         try:
             print(json.dumps(flow_cli.main(sys.argv[2:], run_tool)))
         except (ToolError, OSError, ValueError) as error:
             sys.exit(json.dumps({"error": str(error)}))
-    elif len(sys.argv) == 2 and sys.argv[1] in ("flow_status", "flow_image", "flow_video", "flow_job", "flow_collect"):
+    elif len(sys.argv) == 2 and sys.argv[1] in ("flow_status", "flow_diagnostics", "flow_image", "flow_video", "flow_job", "flow_collect"):
         try:
-            payload = "" if sys.argv[1] == "flow_status" else sys.stdin.buffer.read().decode("utf-8-sig")
+            payload = "" if sys.argv[1] in ("flow_status", "flow_diagnostics") else sys.stdin.buffer.read().decode("utf-8-sig")
             print(json.dumps(run_tool(sys.argv[1], payload)))
         except (ToolError, ValueError) as error:
             sys.exit(str(error))
     else:
-        sys.exit("Use check, mcp, flow_status, flow_image, flow_video, flow_job or flow_collect.")
+        sys.exit("Use check, mcp, flow_status, flow_diagnostics, flow_image, flow_video, flow_job or flow_collect.")

@@ -6,14 +6,24 @@
   if (globalThis.flowBridgeActive) return;
   globalThis.flowBridgeActive = true;
   let alive = true, busy = false;
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  // Hidden page timers can run only once a minute. Let the worker time short waits.
+  async function sleep(ms) {
+    if (!document.hidden) return new Promise(r => setTimeout(r, ms));
+    while (ms > 0 && alive) {
+      const delay = Math.min(ms, 20000);
+      try { await send({type: 'delay', ms: delay}); }
+      catch { await new Promise(r => setTimeout(r, delay)); }
+      ms -= delay;
+    }
+  }
 
   function send(msg) {
     return new Promise((resolve, reject) => {
       try {
         chrome.runtime.sendMessage(msg, r => {
           if (chrome.runtime.lastError) return reject(Error(chrome.runtime.lastError.message));
-          r && r.ok ? resolve(r.value) : reject(Error(r ? r.error : 'no reply'));
+          if (r?.ok) return resolve(r.value);
+          reject(Object.assign(Error(r?.error || 'no reply'), {beforeSubmit: r?.beforeSubmit, reason: r?.reason}));
         });
       } catch (e) { alive = false; reject(e); }  // the extension was reloaded: this copy stops
     });
@@ -333,7 +343,7 @@
     await waitFor(() => one('button', 'End'), 5000, 'the end-frame slot');
   }
 
-  async function prepare(spec) {
+  async function prepare(spec, draft) {
     if (editor()?.innerText.trim() || one('button', 'Image ingredient'))
       throw Error('Flow has an unfinished prompt or attached media. Clear it before running a job.');
     await directMode(spec);
@@ -358,11 +368,16 @@
     const input = await waitFor(editor, 5000, 'the prompt box');
     input.focus();
     if (input.innerText.trim()) throw Error('The prompt changed during preparation.');
+    if (input.getRootNode().activeElement !== input) throw Error('Flow did not focus the prompt box.');
     document.execCommand('insertText', false, spec.prompt);
+    draft.input = input;
+    input.addEventListener('input', draft.changed, {once: true});
     await sleep(300);
     if (input.innerText.trim() !== spec.prompt) throw Error('Flow did not accept the requested prompt.');
-    const start = startButton();
-    if (!start || start.disabled || start.getAttribute('aria-disabled') === 'true') throw Error('Generate is not enabled.');
+    await waitFor(() => {
+      const start = startButton();
+      return start && !disabled(start);
+    }, 5000, 'Generate to be enabled');
     return {credits};
   }
 
@@ -526,7 +541,7 @@
         }
       } catch (e) {
         tries[k] = (tries[k] || 0) + 1;  // tried again next step; the third failure is final
-        log(`collector: ${name(g).slice(0, 40)}: ${String(e.message || e).split('\n')[0]} (try ${tries[k]})`);
+        log(`${job ? 'download' : 'collector'}: ${name(g).slice(0, 40)}: ${String(e.message || e).split('\n')[0]} (try ${tries[k]})`);
         if (tries[k] >= 3) {
           if (job) await send({type: 'result', id: job.id, result: {status: 'needs_review',
             detail: 'download: ' + String(e.message || e).split('\n')[0]}}).catch(() => {});
@@ -550,46 +565,79 @@
   const GAP_MIN = 20000, GAP_JITTER = 15000;
   let nextSubmitAt = 0;
 
+  const disabled = button => button.disabled || button.getAttribute('aria-disabled') === 'true';
+
+  function targetPoint(button) {
+    const rect = button.getBoundingClientRect();
+    const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+    if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return {error: 'offscreen'};
+    // Every enclosing host must also win its hit test, including against page-level overlays.
+    for (let node = button; node; node = node.getRootNode().host) {
+      if (!node.contains(node.getRootNode().elementFromPoint(x, y))) return {error: 'occluded'};
+    }
+    return {x, y};
+  }
+
   let pendingSubmit;
   chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     if (msg.type !== 'confirm') return;
-    const button = startButton(), job = pendingSubmit;
-    const ready = !!job && msg.id === job.id && inGrid() && projectId() === job.project && !interruption() &&
-          editor()?.innerText.trim() === job.prompt && !!button && button.matches(':focus') &&
-          !button.disabled && button.getAttribute('aria-disabled') !== 'true';
-    if (!ready || (job.frame_name && !one('button', 'Image ingredient'))) return reply(null);
-    const rect = button.getBoundingClientRect();
-    const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
-    reply(button.contains(document.elementFromPoint(x, y)) ? {x, y} : null);
+    const job = pendingSubmit, button = startButton();
+    if (!job || msg.id !== job.id) return reply({error: 'job_changed'});
+    if (!inGrid() || projectId() !== job.project) return reply({error: 'project_changed'});
+    if (interruption()) return reply({error: 'interrupted'});
+    if (editor()?.innerText.trim() !== job.prompt) return reply({error: 'prompt_changed'});
+    if (!!job.frame_name !== !!one('button', 'Image ingredient')) return reply({error: 'frame_changed'});
+    if (!button) return reply({error: 'button_missing'});
+    if (disabled(button)) return reply({error: 'button_disabled'});
+    if (button.getRootNode().activeElement !== button) return reply({error: 'focus_changed'});
+    reply(targetPoint(button));
   });
+
+  function clearDraft(job, input) {
+    if (!input || !inGrid() || projectId() !== job.project || input !== editor() ||
+        one('button', 'Image ingredient') || input.innerText.trim() !== job.prompt) return false;
+    input.focus({preventScroll: true});
+    if (input.getRootNode().activeElement !== input || input.innerText.trim() !== job.prompt) return false;
+    window.getSelection().selectAllChildren(input);
+    return document.execCommand('delete') && !input.innerText.trim();
+  }
 
   async function run(job) {
     busy = true;
-    let submitted = false;
+    const draft = {changed() { draft.input = null; }};
+    let stage = 'prepare';
     try {
       log(`job ${job.id.slice(0, 8)}: start (${job.kind})`);
       if (!inGrid() || projectId() !== job.project) throw Error('Open the assigned project in All media.');
       const wait = nextSubmitAt - Date.now();
       if (wait > 0) await sleep(wait);
       if (projectId() !== job.project || !inGrid()) throw Error('The active project changed.');
-      const {credits} = await prepare(job);
+      const {credits} = await prepare(job, draft);
       log(`job ${job.id.slice(0, 8)}: ready, quote ${credits} credits`);
       const blocked = interruption();
       if (blocked) throw Object.assign(Error(blocked), {pause: true});
       if (!inGrid() || projectId() !== job.project || editor()?.innerText.trim() !== job.prompt)
         throw Error('Project or prompt changed before generation.');
       ensureBaseline();
-      startButton().focus();
+      startButton()?.focus({preventScroll: true});
       pendingSubmit = job;
+      stage = 'confirm';
       await send({type: 'generate', id: job.id});
-      submitted = true;
+      stage = 'accept';
       nextSubmitAt = Date.now() + GAP_MIN + Math.random() * GAP_JITTER;
       await waitFor(() => editor()?.innerText.trim() === '' || one('button', 'Stop'), 15000, 'Flow to accept the prompt');
     } catch (e) {
       const detail = String(e.message || e).split('\n')[0];
       log(`job ${job.id.slice(0, 8)}: ${detail}`);
-      await send({type: 'result', id: job.id, result: {status: submitted ? 'needs_review' : 'failed', detail, pause: !!e.pause}}).catch(() => {});
+      const safe = stage === 'prepare' || (stage === 'confirm' && e.beforeSubmit === true);
+      let cleared = false;
+      if (safe && !e.pause && !interruption()) {
+        try { cleared = clearDraft(job, draft.input); } catch { /* Preserve the original failure. */ }
+      }
+      await send({type: 'result', id: job.id, result: {status: safe ? 'failed' : 'needs_review', detail,
+        stage, reason: e.reason, cleared, pause: !!e.pause || e.reason === 'interrupted'}}).catch(() => {});
     } finally {
+      draft.input?.removeEventListener('input', draft.changed);
       pendingSubmit = null;
       busy = false;
     }
@@ -690,10 +738,21 @@
   // The tab's state for the queue. Also sent every BEAT_MS while the loop is inside a long step (a collect step, a
   // download), so the queue does not take this tab for closed and hand its role to the other one.
   const BEAT_MS = 5000;
-  const tabState = () => ({url: location.href, project: projectId() || null, imageModel: true, busy, interruption: interruption(),
-                           hidden: document.visibilityState !== 'visible',
-                           grid: inGrid(), ready: SITE === 'music' ? !busy && musicReady() && !interruption()
-                                                   : !busy && inGrid() && !!startButton() && !interruption()});
+  function tabState() {
+    const state = {url: location.href, project: projectId() || null, imageModel: true, busy,
+      interruption: interruption(), hidden: document.hidden, focused: document.hasFocus(), grid: inGrid(), ready: false};
+    if (busy || state.interruption) return state;
+    if (SITE === 'music') state.ready = musicReady();
+    else if (state.grid) {
+      const button = startButton(), input = editor();
+      if (!button || !input) state.issue = 'composer_missing';
+      else if (input.innerText.trim() || one('button', 'Image ingredient')) state.issue = 'draft';
+      // An empty prompt normally disables Generate. Check it again once the prompt is filled.
+      else if (!disabled(button)) state.issue = targetPoint(button).error;
+      state.ready = !state.issue;
+    }
+    return state;
+  }
   setInterval(() => { if (alive && busy) send({type: 'beat', state: tabState()}).catch(() => {}); }, BEAT_MS);
   (async function loop() {
     while (alive) {

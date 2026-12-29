@@ -5,8 +5,7 @@
 # <swiftbar.hideLastUpdated>true</swiftbar.hideLastUpdated>
 # <swiftbar.hideDisclaimer>true</swiftbar.hideDisclaimer>
 """SwiftBar menu-bar item for the Flow queue, refreshed every 10 s. Title: the film icon and the number of jobs not
-finished yet; red when the queue is down or paused, or jobs wait with no Flow tab polling; orange when a Flow tab is
-hidden. The menu: jobs, tabs, the last log lines, and pause / resume / reload tabs / Flow Chrome / log / restart."""
+finished yet; red when the queue is down or paused, or jobs wait with no Flow tab polling. The menu: jobs, tabs, the last log lines, and pause / resume / reload tabs / Flow Chrome / log / restart."""
 import json, os, urllib.request
 
 # Symlink this file into the SwiftBar plugin folder: the link resolves back to this package's flow_ext.py.
@@ -34,14 +33,14 @@ except OSError:
 counts, tabs = h.get("counts", {}), h["tabs"]["video"]
 waiting = counts.get("queued", 0) + counts.get("running", 0) + counts.get("submitted", 0)
 video_work = any(a["site"] == "video" for a in h.get("active", []))
-color = "red" if h["paused"] or (video_work and not tabs) else "orange" if any(t.get("hidden") for t in tabs) else ""
+color = "red" if h["paused"] or (video_work and not tabs) else ""
 print(f"Flow {waiting or ''} | sfimage=film" + (f" color={color}" if color else ""))
 print("---")
 if h["paused"]:
     print(f"Paused: {h['paused'][:80]} | color=red")
 print(f"Queued {counts.get('queued', 0)} - preparing {counts.get('running', 0)} - rendering {counts.get('submitted', 0)}")
 print(f"Done {counts.get('ok', 0)} - failed {counts.get('failed', 0)} - to review {counts.get('needs_review', 0)}")
-print(f"Screen kept awake: {'yes' if h.get('awake') else 'no (queue idle)'}")
+print(f"System kept awake: {'yes' if h.get('awake') else 'no (queue idle)'}")
 if h.get("flow_chrome"):
     left = h.get("closes_in")
     print("Flow Chrome: open" + (f", closes in {left // 60} min without work" if left is not None else ""))
@@ -53,8 +52,8 @@ print("---")
 if not tabs:
     print("No Flow tab polling" + (" | color=red" if video_work else ""))
 for t in tabs:
-    state = "hidden" if t.get("hidden") else "busy" if t.get("busy") else "ready" if t.get("ready") else "not ready"
-    print(f"Tab {t['role']}: {state}, polled {t['polled']:.0f} s ago" + (" | color=orange" if t.get("hidden") else ""))
+    state = "busy" if t.get("busy") else "ready" if t.get("ready") else "not ready"
+    print(f"Tab {t['role']}: {state}, polled {t['polled']:.0f} s ago" + (" (background)" if t.get("hidden") else ""))
 print("---")
 print("Log")
 for line in h["log"][-10:]:

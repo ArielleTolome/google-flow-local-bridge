@@ -10,7 +10,16 @@ function worker(ready, accepted) {
     runtime: {onMessage: {addListener() {}}, onInstalled: {addListener(fn) { this.fire = fn; }}},
     debugger: {
       async attach() { calls.push('attach'); },
-      async sendCommand(target, cmd, input) { calls.push(input.type); },
+      async sendCommand(target, cmd, input) {
+        assert.equal(target.tabId, 9);
+        if (cmd === 'Emulation.setFocusEmulationEnabled') {
+          assert.equal(input.enabled, true);
+          calls.push('focus');
+        } else {
+          assert.equal(cmd, 'Input.dispatchMouseEvent');
+          calls.push(input.type);
+        }
+      },
       async detach() { calls.push('detach'); },
     },
     tabs: {async sendMessage() { return ready; }},
@@ -33,7 +42,7 @@ test('only click after the document and the queue confirm, always detach', async
     const action = w.generate(sender, 'id', '?tab=9');
     if (button && accepted) await action;
     else await assert.rejects(action);
-    assert.deepEqual(w.calls, ['attach', ...expected, 'detach']);
+    assert.deepEqual(w.calls, ['attach', 'focus', ...expected, 'detach']);
   }
 });
 
@@ -125,4 +134,88 @@ test('reload once for a matching disk update, then reconnect without tab navigat
   assert.deepEqual(w.calls, ['reload']);
   await runtime.onInstalled.fire({reason: 'update'});
   assert.deepEqual(w.calls, ['reload', 'main.js', 'content.js']);
+});
+
+test('shadow buttons in a background tab still require focus and a clear hit through every host', () => {
+  const source = fs.readFileSync(__dirname + '/extension/content.js', 'utf8');
+  const page = {elementFromPoint: () => host};
+  const host = {contains: hit => hit === host, getRootNode: () => page};
+  const root = {host, elementFromPoint: () => button};
+  const button = root.activeElement = {
+    getRootNode: () => root, getAttribute: () => null, contains: hit => hit === button,
+    getBoundingClientRect: () => ({x: 10, y: 40, width: 30, height: 20}),
+  };
+  const input = {innerText: 'demo'};
+  let listener;
+  const context = {
+    chrome: {runtime: {onMessage: {addListener(fn) { listener = fn; }}}},
+    document: {hidden: true, hasFocus: () => false}, innerWidth: 100, innerHeight: 100,
+    startButton: () => button, inGrid: () => true, projectId: () => 'a', interruption: () => null,
+    one: () => null, editor: () => input,
+  };
+  vm.runInNewContext(source.slice(source.indexOf('const disabled ='), source.indexOf('function clearDraft(')) +
+    'pendingSubmit = {id: "1", project: "a", prompt: "demo"};', context);
+  const confirm = () => {
+    let result;
+    listener({type: 'confirm', id: '1'}, {}, r => { result = r; });
+    return result;
+  };
+  assert.deepEqual({...confirm()}, {x: 25, y: 50});
+  page.elementFromPoint = () => ({});
+  assert.equal(confirm().error, 'occluded');
+  page.elementFromPoint = () => host;
+  root.activeElement = input;
+  assert.equal(confirm().error, 'focus_changed');
+  root.activeElement = button;
+  button.disabled = true;
+  assert.equal(confirm().error, 'button_disabled');
+  input.innerText = 'someone edited this';
+  assert.equal(confirm().error, 'prompt_changed');
+  context.interruption = () => 'verification';
+  assert.equal(confirm().error, 'interrupted');
+  context.projectId = () => 'another';
+  assert.equal(confirm().error, 'project_changed');
+});
+
+test('refused and uncertain clicks are distinct and never repeated', async () => {
+  const sender = {tab: {id: 9}, documentId: 'test'};
+  const blocked = worker({error: 'occluded'}, true);
+  await assert.rejects(blocked.generate(sender, 'id', ''), {reason: 'occluded', beforeSubmit: true});
+  assert.deepEqual(blocked.calls, ['attach', 'focus', 'detach']);
+  const uncertain = worker({x: 1, y: 2}, true);
+  uncertain.chrome.debugger.sendCommand = async (target, cmd) => {
+    if (cmd === 'Input.dispatchMouseEvent') throw Error('lost connection');
+  };
+  await assert.rejects(uncertain.generate(sender, 'id', ''), {beforeSubmit: false});
+  assert.deepEqual(uncertain.calls, ['attach', 'submit', 'detach']);
+});
+
+test('only the same unedited bridge draft is cleared after an explicit pre-click failure', async () => {
+  const source = fs.readFileSync(__dirname + '/extension/content.js', 'utf8');
+  const job = {id: 'test', project: 'a', prompt: 'demo'};
+  for (const mode of ['blocked', 'edited', 'replaced', 'uncertain', 'attached']) {
+    const input = {innerText: 'demo', focus() {}, getRootNode: () => ({activeElement: input}), removeEventListener() {}};
+    let result;
+    const context = {
+      log() {}, inGrid: () => true, projectId: () => 'a', interruption: () => null, ensureBaseline() {},
+      startButton: () => ({focus() {}}), one: () => mode === 'attached', editor: () => input,
+      prepare: async (job, draft) => {
+        draft.input = mode === 'replaced' ? {...input} : input;
+        if (mode === 'edited') draft.changed();
+        return {credits: 0};
+      },
+      send: async msg => {
+        if (msg.type === 'generate') throw Object.assign(Error(mode), {beforeSubmit: mode !== 'uncertain'});
+        result = msg.result;
+      },
+      document: {execCommand(cmd) { assert.equal(cmd, 'delete'); input.innerText = ''; return true; }},
+      window: {getSelection: () => ({selectAllChildren(el) { assert.equal(el, input); }})},
+    };
+    vm.runInNewContext(source.slice(source.indexOf('function clearDraft('), source.indexOf('// ---- Flow Music')) +
+      'let nextSubmitAt = 0;', context);
+    await context.run(job);
+    assert.equal(result.cleared, mode === 'blocked');
+    assert.equal(input.innerText, mode === 'blocked' ? '' : 'demo');
+    assert.equal(result.status, mode === 'uncertain' ? 'needs_review' : 'failed');
+  }
 });

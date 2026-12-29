@@ -15,11 +15,11 @@ import zipfile
 from pathlib import Path
 
 import flow_ext as flow
+from flow_reports import REPO
 
-REPO = "ArielleTolome/google-flow-local-bridge"
 ASSET = "flow-local-bridge.zip"
 LIMIT = 32 * 1024 * 1024
-RESTART = "Run Start again and reconnect your agent. Extension v0.11+ reloads when idle. Older versions need one manual reload and a Flow tab refresh."
+RESTART = "Reconnect long-running MCP clients to use new tools. Extension v0.11+ reloads when idle. Older versions need one manual reload and a Flow tab refresh."
 
 
 def version():
@@ -124,7 +124,7 @@ def install(files, current, tag):
             raise ValueError("Installation changed. Check again.")
         hashes = {name: digest(data) for name, data in files.items()}
         if not {"flow_ext.py", "flow_mcp.py", "flow", "flow.cmd", "Start.command", "Start.cmd",
-                "extension/manifest.json", "flow_update.py", "flow_cli.py"} <= files.keys():
+                "extension/manifest.json", "flow_update.py", "flow_cli.py", "flow_reports.py"} <= files.keys():
             raise ValueError("Missing required bridge files")
         # Only replace managed files that still match the previously installed release.
         changes = []
@@ -194,6 +194,8 @@ def update(check=False, auto=None):
     release = json.loads(fetch(f"https://api.github.com/repos/{REPO}/releases/latest", 1024 * 1024))
     if not isinstance(release, dict) or not isinstance(release.get("assets"), list):
         raise ValueError("Unexpected GitHub release metadata")
+    if release.get("draft") or release.get("prerelease"):
+        raise ValueError("Expected a published stable release")
     tag = release.get("tag_name")
     available = order(tag) > order(current)
     result = {"version": current, "latest": tag, "available": available,
@@ -218,11 +220,22 @@ def on_start():
         last = folder / "update-check"
         if last.exists() and time.time() - last.stat().st_mtime < 86400:
             return False
-        last.touch()
+        if flow.UPDATE_LOCK.exists() or not idle():
+            return False
+        folder.mkdir(exist_ok=True)
         result = update()
+        last.touch()
         if result.get("updated"):
-            print("Installed", result["version"], RESTART)
+            print("Installed", result["version"], RESTART, file=sys.stderr, flush=True)
             return True
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        flow.reports.record("update")
         print("Automatic update skipped:", exc, file=sys.stderr)
     return False
+
+
+def watch():
+    """Run on the queue's own thread so GitHub never delays polling or job handling."""
+    time.sleep(5)
+    while not on_start():
+        time.sleep(900)

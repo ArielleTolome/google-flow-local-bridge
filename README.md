@@ -52,7 +52,7 @@ This earlier video covers Chrome at **0:18** and the connection check at **0:35*
 | Windows | Double-click **Start.cmd**. If file extensions are hidden, choose the Windows Command Script. |
 | Linux | Open a terminal in the extracted folder and run `sh Start.command`. |
 
-Release installs check for [automatic updates](#automatic-updates) when you open Start. The first run downloads and checks the installer, prepares the runtime and media tools in `.flow`, and starts the local queue. Allow a few minutes and keep the window open until you see the result. You can close it afterward. No administrator access, separate package installs or Google API keys are needed for the skills. Running Start again checks the connection without creating a job.
+Release installs check for [automatic updates](#automatic-updates) when you open Start and while the queue runs. The first run downloads and checks the installer, prepares the runtime and media tools in `.flow`, and starts the local queue. Allow a few minutes and keep the window open until you see the result. You can close it afterward. No administrator access, separate package installs or Google API keys are needed for the skills. Running Start again checks the connection without creating a job.
 
 **Already connected?** When you see **Ready**, go straight to [the skills](#ask-in-plain-language). **No Flow tab connected** means the local tools are running and the browser needs attention.
 
@@ -62,7 +62,7 @@ Chrome requires you to approve the unpacked extension in the profile you want to
 
 1. Open [Chrome](https://www.google.com/chrome/) in the profile with your Flow access. Type `chrome://extensions` into the address bar.
 2. Turn on **Developer mode**. Click **Load unpacked** and select the **extension** subfolder containing `manifest.json`. Review the permissions and check that **Flow Local Bridge** is enabled.
-3. Open or refresh [Google Flow](https://flow.google.com/). Check the account inside Flow, finish any welcome screens, open one project and select **All media**. Leave the prompt empty and the tab visible. Use English controls.
+3. Open or refresh [Google Flow](https://flow.google.com/). Check the account inside Flow, finish any welcome screens, open one project and select **All media**. Leave the prompt empty and keep the tab open. You can switch tabs or use another app. Use English controls.
 
 If Chrome asks about multiple downloads, review the request for **flow.google.com**. Flow may also ask you to confirm image rights before an upload.
 
@@ -132,19 +132,21 @@ For a missing download, check History and active jobs first. Use `./flow collect
 
 ## Automatic updates
 
-Starting with the v0.10.1 release ZIP, **opening Start with no arguments** checks this repository’s latest public GitHub Release at most once per day. When idle, the bridge downloads a newer package, verifies its SHA-256 against GitHub’s asset digest and checks the file inventory before replacing managed files. No background scheduler is installed. Ordinary CLI, skill and MCP requests do not trigger updates. Updates never submit Flow jobs.
+**Extracted releases update automatically by default.** From v0.12.0, Start and the running queue share a daily check for the latest stable public release of [ArielleTolome/google-flow-local-bridge](https://github.com/ArielleTolome/google-flow-local-bridge/releases). This also covers queues started by CLI and MCP. A busy queue defers the check. The queue checks again after 15 minutes if busy or offline. Set `UV_OFFLINE=1` before starting the queue to stay offline.
+
+The updater verifies the ZIP against GitHub’s SHA-256 asset digest, checks the file inventory and replaces managed files only when idle. The queue restarts itself after installation. No system scheduler or GitHub token is needed. Updates never submit Flow jobs.
 
 | Inside the extracted folder | Action |
 |---|---|
 | `./flow --version` | Show the installed release, including any build suffix |
 | `./flow update --check` | Compare with GitHub without installing |
 | `./flow update` | Check and apply a newer release now |
-| `./flow update --auto off` | Disable the daily check before opening Start |
-| `./flow update --auto on` | Enable checks on subsequent starts |
+| `./flow update --auto off` | Disable automatic checks, including the running queue |
+| `./flow update --auto on` | Enable automatic checks again |
 
 Use `.\flow.cmd` in Windows PowerShell. The updater skips busy queues and refuses to overwrite locally edited files that a release would replace. It leaves your shots, job history, runtime and preferences in place. If offline or busy, use the manual update command when ready. If an update is interrupted, preserve the contents of `.flow/updating` for recovery and avoid submitting new jobs until the installation is consistent.
 
-**Automatic extension reload starts with v0.11.0.** Leave Developer mode enabled. After an update, run Start again and reconnect your agent. When the new queue is running, the extension checks the version in its own folder on an idle poll. If it matches the new queue, Chrome reloads the extension and the bridge reconnects open Flow and Flow Music tabs without navigating away from a draft. No new sites are granted. A ZIP with only documentation changes needs no extension reload. Changes to the page’s file picker hook take effect on the next page load.
+**Automatic extension reload starts with v0.11.0.** Leave Developer mode enabled. Reconnect long-running MCP clients to load new tools. Queues older than v0.12.0 need Start once after upgrading. When the new queue is running, the extension checks the version in its own folder on an idle poll. If it matches the new queue, Chrome reloads the extension and the bridge reconnects open Flow and Flow Music tabs without navigating away from a draft. No new sites are granted. A ZIP with only documentation changes needs no extension reload. Changes to the page’s file picker hook take effect on the next page load.
 
 **Upgrading from an older version?** Versions before v0.10.1 need the [current ZIP](https://github.com/ArielleTolome/google-flow-local-bridge/releases/latest/download/flow-local-bridge.zip) once. Finish jobs, stop the old queue and keep your previous outputs. For extensions older than v0.11.0, reload Flow Local Bridge once at `chrome://extensions`, review the new scripting permission and refresh the Flow tab after saving drafts. Use these same steps if Chrome disables a permission, you loaded another folder or the tab does not reconnect. Git checkouts use Git for updates.
 
@@ -242,7 +244,7 @@ Use one Chrome profile and one project at a time. To switch accounts, finish out
 
 ## MCP for agents
 
-The optional Model Context Protocol (MCP) server turns the extension into five tools. It follows the same submit-and-poll pattern as [UseAPI's Flow jobs](https://useapi.net/docs/api-google-flow-v1/get-google-flow-jobs), with its own tool names and response format. Your Chrome profile runs the jobs. There's no UseAPI subscription, hosted media URL or account pool.
+The optional Model Context Protocol (MCP) server provides six tools. It follows the same submit-and-poll pattern as [UseAPI's Flow jobs](https://useapi.net/docs/api-google-flow-v1/get-google-flow-jobs), with its own tool names and response format. Your Chrome profile runs the jobs. There's no UseAPI subscription, hosted media URL or account pool.
 
 ```text
 Claude Code / Codex / desktop client
@@ -303,6 +305,7 @@ Then try one image if ready.
 | Tool | Inputs and behavior |
 |---|---|
 | `flow_status` | Readiness, next setup step, host credit cap and queue counts. No job submitted. |
+| `flow_diagnostics` | Local support report with tab state and recent job outcomes, without prompts or file paths. |
 | `flow_image` | `prompt`, optional `model` (Flow menu name), `aspect` (16:9), `crop_to` (local center crop) and `max_credits` (0). Saves PNG. |
 | `flow_video` | `prompt`, `seconds` (3–15), optional `first_frame_job_id`, `aspect` (16:9), `model`, `resolution` and `max_credits` (0). Saves MP4. |
 | `flow_job` | Pass the returned `job_id` to get status, detail and the path on the Chrome host. |
@@ -318,7 +321,7 @@ For image-to-video, supply the completed image's job ID as `first_frame_job_id`.
 
 Use this when the agent runs on another machine and Chrome stays on your desktop. You need a client that can launch a local stdio command and an existing, authorized SSH connection to the desktop over your tailnet. [Tailscale SSH](https://tailscale.com/docs/features/tailscale-ssh) on a supported host or regular SSH over Tailscale can carry the stream.
 
-1. On the Chrome host, leave the project visible. Run `command -v uv` and `pwd` inside the bridge folder. Use those absolute paths below.
+1. On the Chrome host, keep the project open in All media. Run `command -v uv` and `pwd` inside the bridge folder. Use those absolute paths below.
 2. From the agent machine, verify the SSH host key and login first. Use your SSH alias or `user@tailnet-host` in place of `flow-host`. Confirm `ssh -T -o BatchMode=yes flow-host 'echo ready'` works without an interactive prompt.
 3. Use this server entry **on the agent machine**. The example assumes a macOS or Linux Chrome host. Keep the single quotes around remote paths with spaces.
 
@@ -387,6 +390,27 @@ Repeat only the GET lookup until the job finishes. For a video, set `kind` to `v
 - If submission is uncertain, **check the project before retrying**. Run `python3 flow_ext.py collect --jobs examples/video.json` or use the image job file to recover finished results without another generation. A timed-out submission may still be collected for up to three hours. Mismatched frames are saved separately with an `.unverified.mp4` suffix.
 - For a sign-in, verification, rights or rate-limit notice, resolve it in Flow before resuming. If a control is missing, check the account's model access, English labels, welcome dialogs, developer mode, and whether the tab is in All media. Flow changes its UI over time.
 
+## Background operation and diagnostics
+
+Leave Chrome running with one signed-in Flow project open in **All media**. The bridge works inside that tab while you use another tab or app. Keep the Flow composer free during jobs. Chrome may show its debugger banner, permission requests or a download prompt. Sleeping the computer or suspending the tab can stall work. If needed, exclude Flow from Chrome’s Memory Saver. Sign-in, verification and rights notices require your attention.
+
+To see what went wrong, ask your agent for `flow_diagnostics` or run `./flow diagnostics`. Save a report with `./flow diagnostics > flow-debug.json` on macOS or Linux, or `.\flow.cmd diagnostics > flow-debug.json` in PowerShell. The report includes versions, update state, queue counts, tab visibility and focus, and the 25 most recent jobs. Times are UTC. Job visibility and focus reflect the start of the job. Older jobs may lack timing or failure details.
+
+The diagnostics snapshot stays local until you share it. It excludes prompts, project identifiers, Flow URLs, paths, raw errors and media. Review it before sharing. Keep the full queue, raw health response and logs private.
+
+### Automatic GitHub bug reports
+
+Reporting is **off by default**. The [Vercel relay](https://flow-bridge-reports.vercel.app/api/report) accepts reports without a GitHub login. While its status shows `"configured": false`, it cannot post to [public GitHub Issues](https://github.com/ArielleTolome/google-flow-local-bridge/issues). If you opt in, the bridge keeps retrying and can publish queued reports once the relay is configured. For local troubleshooting, use `./flow diagnostics` without enabling reporting.
+
+- Run `./flow reports on` from the active bridge folder to opt in. On Windows use `.\flow.cmd reports on`. Older installations with direct GitHub posting enabled keep that route until you run this command. This also switches any unsent reports to the relay.
+- `./flow reports status` shows the setting, whether the relay is selected and the pending count. `./flow diagnostics` includes the last issue link or delivery error from the running queue.
+- `./flow reports off` stops new reports and pauses delivery. Pending reports in `.flow/issues/` resume when you enable reporting again. A request already sent may finish.
+- The queue reports new failed or uncertain jobs, disconnected job tabs, terminal collector failures, tab errors, automatic update failures and queue or watchdog errors. It skips old history, manual cancellations, invalid inputs and ordinary idle or disconnected status checks.
+- Each public report includes a predefined failure code, stage, job type, UTC time, platform, Python and bridge versions, available extension version, timing, tab state, submission and cleanup flags, and troubleshooting guidance. It excludes job IDs, prompts, raw errors, local paths, Flow URLs, account details from Flow, credentials and media.
+- The background worker checks for reports every ten seconds. The relay groups repeated failures under the same open issue by job type, stage and error code. It batches repeats for five minutes and checks previous receipts after a timeout. If GitHub is unavailable the worker keeps reports on disk and retries after five minutes. A queue started with `UV_OFFLINE=1` holds reports locally until restarted online.
+
+The relay receives your network request, including the source IP used for rate limiting. It generates the public Markdown from a fixed set of technical fields. It never posts your IP address to GitHub. A random receipt helps prevent duplicate reports. When the service is unavailable, the bridge keeps unsent reports on your machine.
+
 ## Troubleshooting
 
 | Symptom | Action |
@@ -394,6 +418,9 @@ Repeat only the GET lookup until the job finishes. For a video, set `kind` to `v
 | No project in `tabs.video` | Confirm the extension is enabled in the right Chrome profile. Refresh Flow and run `health` again. |
 | `grid` or `ready` is false | Open All media. Close the asset editor, finish onboarding and wait for the composer to load. |
 | Multiple projects detected | Close the other projects and wait up to a minute for old tab records to expire. |
+| `draft` or `prompt_changed` | Preserve your edits. Save or clear any remaining prompt and attachments before the next job. |
+| `occluded` or `offscreen` | Close menus or overlays and make sure Generate fits in the Flow window. |
+| `focus_changed` | Leave the Flow composer alone during preparation. You can use other tabs. |
 | Quote exceeds the limit | Check the selected model, duration and count. Increase the cap only if you agree to the cost. |
 | `needs_review` | Check Flow History and Downloads before submitting again. If the result exists, use `collect`. |
 | Chrome refuses debugging | Close DevTools on the project tab and check the extension permissions. Managed browsers may restrict debugging. |
@@ -429,4 +456,4 @@ node --test test_extension.cjs
 
 For the optional MCP tests run `uv run --no-project --python 3.12 --with-requirements flow_mcp.py python -m unittest -v mcp_tests`. Node is only needed for the worker tests. The tests use a temporary queue and simulated Chrome APIs. They do not contact Google or consume Flow credits.
 
-Each push to `main` checks the launcher on Windows, macOS and Linux, packages a clean ZIP, runs the tests against its extracted contents and publishes a GitHub Release if they pass. The first release for each Chrome manifest version uses a tag such as `v0.3.0`. Further pushes with the same manifest version get a unique build suffix, such as `v0.3.0+build.2`. Release notes list the commits in each update. After the update, reload the unpacked extension in Chrome.
+Each push to `main` checks the launcher on Windows, macOS and Linux, packages a clean ZIP, runs the tests against its extracted contents and publishes a GitHub Release if they pass. The first release for each Chrome manifest version uses a tag such as `v0.3.0`. Further pushes with the same manifest version get a unique build suffix, such as `v0.3.0+build.2`. Release notes list the commits in each update. See [automatic updates](#automatic-updates) for idle extension reloads.

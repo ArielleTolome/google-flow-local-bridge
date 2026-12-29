@@ -19,7 +19,7 @@ class UpdateTest(QueueFixture):
         self.old = "v0.10.0+build.9"
         self.new = "v0.10.0+build.10"
         self.files = {key: b"initial" for key in ("Start.command", "Start.cmd", "flow", "flow.cmd",
-                      "flow_ext.py", "flow_mcp.py", "flow_update.py", "flow_cli.py", "test_extension.cjs")}
+                      "flow_ext.py", "flow_mcp.py", "flow_update.py", "flow_cli.py", "flow_reports.py", "test_extension.cjs")}
         self.files["extension/manifest.json"] = b'{"version":"0.10.0"}'
         for name, data in self.files.items():
             target = self.install / name
@@ -98,6 +98,16 @@ class UpdateTest(QueueFixture):
         self.assertEqual((self.install / "flow").read_bytes(), b"initial")
         self.assertEqual(updates.version(), self.old)
         self.assertFalse(flow.UPDATE_LOCK.exists())
+
+    def test_background_retries_when_idle(self):
+        metadata, data = self.package()
+        with patch.dict(os.environ, {"UV_OFFLINE": "0"}), patch.object(updates, "fetch", side_effect=[metadata, data]), \
+                patch.object(updates, "idle", side_effect=[False, True, True]), \
+                patch("flow_update.time.sleep") as sleep, patch("builtins.print"):
+            updates.watch()
+            self.assertEqual([c.args[0] for c in sleep.call_args_list], [5, 900])
+            self.assertEqual(updates.version(), self.new)
+            self.assertFalse(updates.on_start())
 
     def test_automatic_and_offline(self):
         metadata, data = self.package()
